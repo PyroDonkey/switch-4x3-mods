@@ -48,7 +48,7 @@ Run before committing a mod change and before every release:
 ```
 python scripts/check_repo.py                       # game data / keys / dumps (also the pre-commit hook)
 python scripts/release.py check <prefix> <version> # release rules: changelog, build ID, allowlist, archive count
-# plus the game's own verifiers, listed in its AGENTS.md (SMBW: tools/verify.py and tools/verify_pchtxt.py; BotW: tools/verify.py)
+# plus the game's own verifiers, listed in its AGENTS.md (SMBW: tools/verify.py, tools/verify_pchtxt.py, tools/build_stage.py --verify, tools/build_effect.py --verify; BotW: tools/verify.py)
 ```
 
 No package manager, build system, linter or type checker: Python scripts run directly. `scripts/` needs only Python 3.8+ (CI uses the runner's 3.12). Game tools may need more (SMBW: Python 3.14 plus `capstone` and `lz4`).

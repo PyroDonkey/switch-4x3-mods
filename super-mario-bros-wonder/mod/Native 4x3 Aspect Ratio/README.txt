@@ -12,6 +12,7 @@ Contents of this folder:
 - romfs/Layout/*      the UI screens the mod changes; the rest come from the game
 - romfs/BancMapUnit/*, romfs/Event/*
                       level and cutscene data for the levels the mod fixes
+- romfs/Effect/*      Wonder effect sizing for Bowser's Rage Stage
 
 By PyroDonkey. Aspect-ratio address from the 32:9 Super Ultrawide mod (Stevens,
 KeatonTheBot, Fl4sh_#9174; v1.2.1 port by KillswitchR6).

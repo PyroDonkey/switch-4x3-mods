@@ -2,6 +2,19 @@
 
 Newest first. Each release's section becomes its GitHub release notes.
 
+## v1.3.0
+
+For game v1.2.1.
+
+### Fixed
+
+- Bowser's Rage Stage final boss (`Course290_Main`, [#14](https://github.com/PyroDonkey/switch-4x3-mods/pull/14)): zoomed the final boss arena out so the full fight width is visible at 4:3, and pinned the fight camera height so high jumps no longer raise the camera and stick it high.
+- Bowser's Rage Stage Wonder effects ([#14](https://github.com/PyroDonkey/switch-4x3-mods/pull/14)): resized the opening bad-Wonder swirl plane and the phase-2 boss floor band so both cover the taller 4:3 view instead of stopping short.
+
+### Changed
+
+- The mod now also ships `romfs/Effect/static.Nin_NX_NVN.esetb.byml.zs` (the full effect archive, 21 MB), so it will conflict with any other mod that replaces effect files.
+
 ## v1.2.0
 
 For game v1.2.1.
