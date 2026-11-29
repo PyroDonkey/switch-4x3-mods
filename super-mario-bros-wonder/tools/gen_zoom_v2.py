@@ -92,6 +92,7 @@ def ldr_s(rt, rn, off): return 0xBD400000 | ((off // 4) << 10) | (rn << 5) | rt
 def str_s(rt, rn, off): return 0xBD000000 | ((off // 4) << 10) | (rn << 5) | rt
 def ldr_s_lit(rt, pc, t): return 0x1C000000 | ((((t - pc) >> 2) & 0x7FFFF) << 5) | rt
 def ldr_w_lit(rt, pc, t): return 0x18000000 | ((((t - pc) >> 2) & 0x7FFFF) << 5) | rt
+def ldrb_w(rt, rn, off): return 0x39400000 | (off << 10) | (rn << 5) | rt
 def ldrsb_x(rt, rn, off): return 0x39800000 | (off << 10) | (rn << 5) | rt
 def ldr_x_lsl3(rt, rn, rm): return 0xF8607800 | (rm << 16) | (rn << 5) | rt
 def cbz_x(rt, pc, t): return 0xB4000000 | ((((t - pc) >> 2) & 0x7FFFF) << 5) | rt
@@ -109,6 +110,7 @@ def cmp_w(rn, rm): return 0x6B00001F | (rm << 16) | (rn << 5)
 def cmp_x(rn, rm): return 0xEB00001F | (rm << 16) | (rn << 5)
 def add_x_imm(dst, rn, imm): return 0x91000000 | (imm << 10) | (rn << 5) | dst
 def fmov_imm(dst, imm8): return 0x1E201000 | (imm8 << 13) | dst
+def fmov_s_s(dst, rn): return 0x1E204000 | (rn << 5) | dst
 def fmov_s_w(dst, rn): return 0x1E270000 | (rn << 5) | dst
 def fmov_w_s(dst, rn): return 0x1E260000 | (rn << 5) | dst
 def fadd_s(dst, rn, rm): return 0x1E202800 | (rm << 16) | (rn << 5) | dst
@@ -240,6 +242,8 @@ A_HELPER_ITEMS = [
     lambda pc: cmp_w(16, 15),
     lambda pc: ldr_w_lit(15, pc, L_G17),                                    # restore w15 = f32(G_LARGE) (flags preserved)
     lambda pc: bcond(NE, pc, lab['store']),                                 # not Course290_Main -> store (15.75, 3.2778)
+    lambda pc: b_(pc, B290),                                                # final boss arena check (cave B290)
+    'fist',
     lambda pc: ldr_s(16, 20, 0x194),                                        # s16 = fixed X (subject+0x194)
     lambda pc: ldr_s_lit(31, pc, ahlab['x0']),                              # s31 = 100.0f
     lambda pc: fsub_s(16, 16, 31),                                          # s16 = fixed X - 100.0f
@@ -252,8 +256,8 @@ A_HELPER_ITEMS = [
     lambda pc: ldr_s_lit(30, pc, ahlab['g_fist']),                          # s30 = 18.5f
     lambda pc: fmadd_s(16, 16, 31, 30),                                     # s16 = G = 17.5 + slope * t
     lambda pc: fmov_w_s(15, 16),                                            # w15 = f32(G)
-    lambda pc: ldr_s_lit(31, pc, ahlab['neg_2_3']),                         # s31 = -2.0 / 3.0
-    lambda pc: ldr_s_lit(30, pc, ahlab['half_16_9']),                       # s30 = 27.5556 / 2.0
+    lambda pc: ldr_s_lit(31, pc, blab['neg_2_3']),                          # s31 = -2.0 / 3.0
+    lambda pc: ldr_s_lit(30, pc, blab['half_16_9']),                        # s30 = 27.5556 / 2.0
     lambda pc: fmadd_s(16, 16, 31, 30),                                     # s16 = delta = half_16_9 + neg_2_3 * G
     lambda pc: fmov_w_s(17, 16),                                            # w17 = f32(delta)
     lambda pc: b_(pc, lab['store']),
@@ -261,10 +265,54 @@ A_HELPER_ITEMS = [
     'x0', lambda pc: f32(X0_FIST_290),
     'slope_g', lambda pc: f32((G_LARGE - G_FIST_290) / (X1_FIST_290 - X0_FIST_290)),
     'g_fist', lambda pc: f32(G_FIST_290),
+]
+pre_labels(A_HELPER, A_HELPER_ITEMS, ahlab)
+
+# Cave B290 (0x02138F40, after cave H): Course290_Main final boss arena. The fight is not a separate room: it runs in
+# Course290_Main (RootAreaHash 2931365200) around x 447; Course290_Sub is only a reference stage for the boss actor and
+# is never the current area. Live probe (2026-11-27): during the fight the controller bounds are the union of the
+# course's areas (y 19.5..91), not the arena's CameraAreaSignal, so bounds can't select it; the StopScroll side lock
+# (controller+0x29 set, lock X controller+0x1A0 = 447) can: obj15745 is the course's only StopScroll. The game also
+# applies its own fight zoom (subject+0x1F4 = 21.5/15.5 with +0x1BE set), which multiplies G, so G = 20.6667 gives the
+# stock 16:9 fight width (38.2) at 4:3.
+# There G eases from the previous frame's G (mailbox 0xF00) towards 20.6667 (full 16:9 width) by B290_STEP per frame,
+# so the zoom-out does not pop, and delta = max(0, 27.5556/2 - G*2/3) reaches 0 (the StopScroll lock at x 447 holds,
+# as stock). Otherwise falls through to the opening-zoom code in A_HELPER ('fist'). Uses x15-x17, s16, s30, s31 only.
+B290 = 0x2138F40
+B290_LOCKX_MIN = 400.0                     # the boss lock is at x 447; demo-camera overrides elsewhere are far left
+G_BOSS_290 = 20.6666667
+B290_STEP = 0.05                           # G per frame: 15.75 -> 20.6667 in ~98 frames
+blab = {}
+B290_ITEMS = [
+    lambda pc: ldrb_w(16, 19, 0x29),                                        # w16 = side-lock flag
+    lambda pc: cbz_w(16, pc, ahlab['fist']),                                # no lock -> opening-zoom code
+    lambda pc: ldr_s(16, 19, 0x1A0),                                        # s16 = lock X
+    lambda pc: ldr_s_lit(31, pc, blab['lockx']),                            # s31 = 400.0f
+    lambda pc: fcmp_s(16, 31),
+    lambda pc: bcond(MI, pc, ahlab['fist']),                                # not the boss lock -> opening-zoom code
+    lambda pc: adrp(16, pc, BSS),
+    lambda pc: ldr_s(16, 16, 0xF00),                                        # s16 = previous frame's G
+    lambda pc: ldr_s_lit(31, pc, blab['step']),
+    lambda pc: fadd_s(16, 16, 31),                                          # G + step
+    lambda pc: ldr_s_lit(31, pc, blab['g_boss']),
+    lambda pc: fmin_s(16, 16, 31),                                          # <= 20.6667
+    lambda pc: ldr_s_lit(31, pc, L_G17),
+    lambda pc: fmax_s(16, 16, 31),                                          # >= 15.75
+    lambda pc: fmov_w_s(15, 16),                                            # w15 = f32(G)
+    lambda pc: ldr_s_lit(31, pc, blab['neg_2_3']),
+    lambda pc: ldr_s_lit(30, pc, blab['half_16_9']),
+    lambda pc: fmadd_s(16, 16, 31, 30),                                     # s16 = 13.7778 - G * 2/3
+    lambda pc: fmov_s_w(31, 31),                                            # s31 = 0.0f (wzr)
+    lambda pc: fmax_s(16, 16, 31),                                          # delta >= 0
+    lambda pc: fmov_w_s(17, 16),                                            # w17 = f32(delta)
+    lambda pc: b_(pc, lab['store']),
+    'lockx', lambda pc: f32(B290_LOCKX_MIN),
+    'step', lambda pc: f32(B290_STEP),
+    'g_boss', lambda pc: f32(G_BOSS_290),
     'neg_2_3', lambda pc: f32(-2.0 / 3.0),
     'half_16_9', lambda pc: f32(27.5556 / 2.0),
 ]
-pre_labels(A_HELPER, A_HELPER_ITEMS, ahlab)
+pre_labels(B290, B290_ITEMS, blab)
 
 assert len(seq_a) == N_CODE, len(seq_a)
 lab.update({'small': A + 4 * 38, 'loop': A + 4 * 23, 'found': A + 4 * 29, 'notab': A + 4 * 32, 'store': A + 4 * 40})
@@ -464,7 +512,7 @@ G_HELPER_END = assemble(G_HELPER, G_HELPER_ITEMS, ghlab)
 assert G_HELPER_END <= A_HELPER, hex(G_HELPER_END)
 A_HELPER_END = assemble(A_HELPER, A_HELPER_ITEMS, ahlab)
 assert A_HELPER_END <= 0x2138A00, hex(A_HELPER_END)
-A_HELPER_DATA = {ahlab['hash'], ahlab['x0'], ahlab['slope_g'], ahlab['g_fist'], ahlab['neg_2_3'], ahlab['half_16_9']}
+A_HELPER_DATA = {ahlab['hash'], ahlab['x0'], ahlab['slope_g'], ahlab['g_fist']}
 G_END = assemble(G_CAVE, G_ITEMS, glab)
 assert G_END <= 0x2138B00, hex(G_END)
 G_DATA = {glab['eps'], glab['stepv']}
@@ -476,12 +524,51 @@ G_DATA = {glab['eps'], glab['stepv']}
 # instead, so the 4:3 view can pan to the edges of the 16:9 frame the lock was designed for.
 # Only s9 (the output), s0 (overwritten at 0x006C6AF4 before any read), s31 and x17 are used.
 H_CAVE = 0x2138F00
-emit(H_CAVE, [lambda pc: ldr_s(9, 19, 0x1A0),                                           # locked X
+H_END = emit(H_CAVE, [lambda pc: ldr_s(9, 19, 0x1A0),                                           # locked X
               lambda pc: fsub_s(0, 13, 9),                                              # s0 = normal X - locked X
               lambda pc: adrp(17, pc, BSS), lambda pc: ldr_s(31, 17, 0xF18),
               lambda pc: fmin_s(0, 0, 31), lambda pc: fneg_s(31, 31), lambda pc: fmax_s(0, 0, 31),
               lambda pc: fadd_s(9, 9, 0),
               lambda pc: b_(pc, 0x6C6AE0)])
+assert H_END <= B290, hex(H_END)
+B290_END = assemble(B290, B290_ITEMS, blab)
+assert B290_END <= 0x2139000, hex(B290_END)
+# Cave Y290 (after B290): Course290_Main final boss camera Y pin. The intro (LastBossKoopaHeadStart Event16) hands over
+# at camera (447, 66.25) with ZoomRatio 1.387, and stock keeps the fight camera there; with the taller 4:3 view the first
+# high jump raised the camera and it never came back down (tester, 2026-11-28). While the boss side lock is on and the
+# fight zoom subject+0x1F4 is 1.387 (not the 1.5 step-change demo), the Y limits are both set to 66.25, so the camera
+# centre stays at the stock height and the extra 4:3 height is split above and below. Entered from cave Y's area-hash
+# branch with w17 = area hash; uses x16, s16, s31 and the limits s0/s2 only (as cave Y); returns to 0x006C66EC.
+Y290_Y = 66.25
+Y290_ZOOM_LO, Y290_ZOOM_HI = 1.38, 1.395
+y2lab = {}
+Y290_ITEMS = [
+    lambda pc: ldr_w_lit(16, pc, y2lab['hash']),
+    lambda pc: cmp_w(17, 16),
+    lambda pc: bcond(NE, pc, y2lab['ret']),                                             # not Course290_Main
+    lambda pc: ldrb_w(16, 19, 0x29),
+    lambda pc: cbz_w(16, pc, y2lab['ret']),                                             # no side lock
+    lambda pc: ldr_s(16, 20, 0x1F4),                                                    # fight zoom ratio
+    lambda pc: ldr_s_lit(31, pc, y2lab['zlo']),
+    lambda pc: fcmp_s(16, 31),
+    lambda pc: bcond(MI, pc, y2lab['ret']),
+    lambda pc: ldr_s_lit(31, pc, y2lab['zhi']),
+    lambda pc: fcmp_s(16, 31),
+    lambda pc: bcond(GT, pc, y2lab['ret']),
+    lambda pc: ldr_s_lit(0, pc, y2lab['y']),                                            # lower limit = 66.25
+    lambda pc: fmov_s_s(2, 0),                                                          # upper limit = lower
+    'ret',
+    lambda pc: b_(pc, 0x6C66EC),
+    'hash', lambda pc: A_HASH_290,
+    'zlo', lambda pc: f32(Y290_ZOOM_LO),
+    'zhi', lambda pc: f32(Y290_ZOOM_HI),
+    'y', lambda pc: f32(Y290_Y),
+]
+Y290 = B290_END
+Y290_END = assemble(Y290, Y290_ITEMS, y2lab)
+assert Y290_END <= 0x2139000, hex(Y290_END)
+Y290_DATA = {y2lab['zlo'], y2lab['zhi'], y2lab['y']}
+B290_DATA = {blab['lockx'], blab['step'], blab['g_boss'], blab['neg_2_3'], blab['half_16_9']}
 
 # ------------------------------------------------------------------ cave Y (stock vertical camera centre, Course152_Sub4)
 # The controller clamps camera Y to [min y + half-height, max y - half-height] (s0 / s2 at 0x006C66E8, half-height s4 =
@@ -504,7 +591,7 @@ Y_ITEMS = [
     lambda pc: ldr_s(31, 16, 0xF00),                                                    # G
     lambda pc: ldr_w_lit(16, pc, ylab['hash']),
     lambda pc: cmp_w(17, 16),
-    lambda pc: bcond(NE, pc, ylab['ret']),
+    lambda pc: bcond(NE, pc, Y290),                                                     # other areas: Course290 pin check
     lambda pc: FMOV_155(16),
     lambda pc: fdiv_s(16, 16, 31),                                                      # 15.5 / G
     lambda pc: fmul_s(16, 4, 16),                                                       # stock half-height
@@ -566,12 +653,12 @@ for a, w in allw:
     seen.add(a)
 ENDS_DATA = {TABLE_ENDS + 4 * i for i in range(2 * (len(AUTOSCROLL_ENDS) + 1))}
 G_HELPER_DATA = {ghlab['thresh']}
-data_addrs = {L_THR, L_G17, L_D17, L_G155, L_D155, F2 + 20} | {TABLE + 4 * i for i in range(3 * (len(BOSS) + 1))} | ENDS_DATA | G_HELPER_DATA | A_HELPER_DATA | G_DATA | Y_DATA | K_DATA
+data_addrs = {L_THR, L_G17, L_D17, L_G155, L_D155, F2 + 20} | {TABLE + 4 * i for i in range(3 * (len(BOSS) + 1))} | ENDS_DATA | G_HELPER_DATA | A_HELPER_DATA | B290_DATA | Y290_DATA | {y2lab['hash']} | G_DATA | Y_DATA | K_DATA
 if __name__ == '__main__':
     for a, w in allw:
         dis = list(md.disasm(struct.pack('<I', w), a))
         if a in data_addrs or not dis:
-            if a in {TABLE + 12 * i for i in range(len(BOSS))} | {ylab['hash'], klab['hash'], ahlab['hash']} | {TABLE_ENDS + 8 * i for i in range(len(AUTOSCROLL_ENDS) + 1)}:
+            if a in {TABLE + 12 * i for i in range(len(BOSS))} | {ylab['hash'], klab['hash'], ahlab['hash'], y2lab['hash']} | {TABLE_ENDS + 8 * i for i in range(len(AUTOSCROLL_ENDS) + 1)}:
                 text = f"(data) 0x{w:08X} = hash {w}"
             else:
                 text = f"(data) 0x{w:08X} = {struct.unpack('<f', struct.pack('<I', w))[0]:.6g}"
