@@ -74,10 +74,13 @@ def verify_patch(path):
     DATA_HASHES = {0x021389E4: 2931365200, 0x02138D84: 1778226157, 0x02138DB4: 1778226157}
     for i, (h, _) in enumerate(expected_areas):
         DATA_HASHES[0x02138E00 + 12 * i] = h
+    DATA_HASHES[0x021389E8] = 2931365200        # A_HELPER Course290_Main hash
+    DATA_HASHES[0x02138FE8] = 2931365200        # cave Y290 Course290_Main hash
     for i, (h, _) in enumerate(expected_autoscroll_ends):
         DATA_HASHES[ends_base + 8 * i] = h
     DATA_FLOATS = ({0x02138788, 0x021388E0, 0x021388E4, 0x021388E8, 0x021388EC, 0x021388F0,
-                    0x02138984, 0x021389E8, 0x021389EC, 0x021389F0, 0x021389F4, 0x021389F8,
+                    0x02138984, 0x021389EC, 0x021389F0, 0x021389F4,
+                    0x02138F98, 0x02138F9C, 0x02138FA0, 0x02138FA4, 0x02138FA8, 0x02138FEC, 0x02138FF0, 0x02138FF4,
                     0x02138AE0, 0x02138AE4, 0x02138D34, 0x02138DB8, 0x02138DBC}
                    | {0x02138E04 + 12 * i for i in range(len(expected_areas))}
                    | {ends_base + 4 + 8 * i for i in range(len(expected_autoscroll_ends))})
@@ -178,7 +181,7 @@ def verify_patch(path):
     assert patch[0x02138D84] == 1778226157, f"Cave Y hash != 1778226157: {patch[0x02138D84]}"
     assert b_target(0x02138D80, patch[0x02138D80]) == 0x006C66EC, "Cave Y return != 0x006C66EC"
     mn, op = dis(0x02138D58)
-    assert mn == 'b.ne' and int(op.lstrip('#'), 16) == 0x02138D80, f"Cave Y gate check failed: {mn} {op}"
+    assert mn == 'b.ne' and int(op.lstrip('#'), 16) == 0x02138FAC, f"Cave Y gate (to cave Y290) failed: {mn} {op}"
     assert dis(0x02138D68) == ('fmov', 's31, #8.50000000'), f"Cave Y pin threshold: {dis(0x02138D68)}"
     assert dis(0x02138D6C) == ('fcmp', 's16, s31'), f"Cave Y pin compare: {dis(0x02138D6C)}"
     assert dis(0x02138D7C) == ('fcsel', 's2, s0, s2, ge'), f"Cave Y pin select: {dis(0x02138D7C)}"
@@ -207,9 +210,41 @@ def verify_patch(path):
 
     # 5. Check Cave A -> A_HELPER (Course290_Main opening fists zoom-out lerp) invariants
     assert b_target(0x02138894, patch[0x02138894]) == 0x02138988, "Cave A large room does not branch to A_HELPER"
-    assert patch[0x021389E4] == 2931365200, f"A_HELPER hash != 2931365200: {patch[0x021389E4]}"
-    assert patch[0x021389F0] == 0x41940000, f"A_HELPER g_fist != 18.5f (0x41940000): {patch[0x021389F0]:08X}"
-    assert b_target(0x021389E0, patch[0x021389E0]) == 0x021388A0, "A_HELPER return != 0x021388A0 (Cave A store)"
+    assert patch[0x021389E8] == 2931365200, f"A_HELPER hash != 2931365200: {patch[0x021389E8]}"
+    assert patch[0x021389F4] == 0x41940000, f"A_HELPER g_fist != 18.5f (0x41940000): {patch[0x021389F4]:08X}"
+    assert b_target(0x021389E4, patch[0x021389E4]) == 0x021388A0, "A_HELPER return != 0x021388A0 (Cave A store)"
+    assert not any(0x021389F8 <= a < 0x02138A00 for a in patch), "A_HELPER overruns into cave G"
+
+    # 6. Cave B290 (Course290_Main final boss arena): reached only from A_HELPER after the hash match; boss test
+    # side lock (controller+0x29) set and lock X (controller+0x1A0) >= 400, else back to the opening-zoom code;
+    # G eases to 20.6667, delta clamped >= 0
+    assert b_target(0x021389A0, patch[0x021389A0]) == 0x02138F40, "A_HELPER does not branch to cave B290"
+    assert dis(0x02138F40) == ('ldrb', 'w16, [x19, #0x29]'), f"B290 lock flag load: {dis(0x02138F40)}"
+    mn, op = dis(0x02138F44)
+    assert mn == 'cbz' and op.endswith('#0x21389a4'), f"B290 no-lock exit: {mn} {op}"
+    assert dis(0x02138F48) == ('ldr', 's16, [x19, #0x1a0]'), f"B290 lock X load: {dis(0x02138F48)}"
+    mn, op = dis(0x02138F54)
+    assert mn == 'b.mi' and int(op.lstrip('#'), 16) == 0x021389A4, f"B290 non-boss exit: {mn} {op}"
+    assert dis(0x02138F5C) == ('ldr', 's16, [x16, #0xf00]'), f"B290 previous G load: {dis(0x02138F5C)}"
+    assert dis(0x02138F6C) == ('fmin', 's16, s16, s31') and dis(0x02138F74) == ('fmax', 's16, s16, s31'), "B290 G clamp"
+    assert dis(0x02138F8C) == ('fmax', 's16, s16, s31'), f"B290 delta >= 0 clamp: {dis(0x02138F8C)}"
+    assert b_target(0x02138F94, patch[0x02138F94]) == 0x021388A0, "B290 return != 0x021388A0 (Cave A store)"
+    f32w = lambda v: struct.unpack('<I', struct.pack('<f', v))[0]
+    assert [patch[0x02138F98 + 4 * i] for i in range(5)] == [f32w(400.0), f32w(0.05), f32w(20.6666667),
+                                                             f32w(-2.0 / 3.0), f32w(27.5556 / 2.0)], "B290 literals"
+
+    # 7. Cave Y290 (Course290_Main fight camera Y pin at 66.25): from cave Y's area branch (w17 = area hash); pins only
+    # with the side lock on and the fight zoom subject+0x1F4 in [1.38, 1.395]; every exit returns to 0x006C66EC
+    assert patch[0x02138FE8] == 2931365200, f"Y290 hash: {patch[0x02138FE8]}"
+    assert dis(0x02138FB0) == ('cmp', 'w17, w16'), f"Y290 hash compare: {dis(0x02138FB0)}"
+    assert dis(0x02138FB8) == ('ldrb', 'w16, [x19, #0x29]'), f"Y290 lock flag: {dis(0x02138FB8)}"
+    assert dis(0x02138FC0) == ('ldr', 's16, [x20, #0x1f4]'), f"Y290 zoom load: {dis(0x02138FC0)}"
+    for a in (0x02138FB4, 0x02138FBC, 0x02138FCC, 0x02138FD8):
+        assert dis(a)[1].endswith('#0x2138fe4'), f"Y290 exit at {a:#x}: {dis(a)}"
+    assert dis(0x02138FE0) == ('fmov', 's2, s0'), f"Y290 pin: {dis(0x02138FE0)}"
+    assert b_target(0x02138FE4, patch[0x02138FE4]) == 0x006C66EC, "Y290 return != 0x006C66EC"
+    assert [patch[0x02138FEC + 4 * i] for i in range(3)] == [f32w(1.38), f32w(1.395), f32w(66.25)], "Y290 literals"
+    assert max(a for a in cave_addrs) == 0x02138FF4, "unexpected words after cave Y290"
 
     print(f"\nverify_pchtxt: OK ({len(lines)} patch lines, {len(EXPECTED_HOOKS)} hooks, "
           f"all invariants verified, 0 errors)")

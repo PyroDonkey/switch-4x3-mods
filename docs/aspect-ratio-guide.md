@@ -259,6 +259,7 @@ Each of these was a real defect, either in generator output or in an early versi
 | Symptom | Cause | Fix |
 | --- | --- | --- |
 | 3D world tall and thin, UI fine | Code patch targets a different build ID, so it is skipped | Patch for the build being played; ship one `.pchtxt` per version |
+| A screen-filling effect (swirl, band, tint) stops short of the 4:3 edges where the mod zooms out | Camera-following effect planes are sized for the stock view (and the game's own zoom), not for the mod's wider or taller view | Find the emitter (test with an exaggerated scale, plus a control effect to prove the archive loads) and enlarge its particle scale, uniformly to keep the art's proportions; move it when only one edge must grow (SMBW: `tools/build_effect.py`) |
 | 3D at the wrong ratio whatever the settings | Generator wrote a hard-coded value instead of the chosen ratio | Decode the value; write the ratio float |
 | HUD inset from the top and bottom edges | Only the root was scaled ("centre" mode) | Edge anchoring (rule 2) |
 | Element moves, then snaps back when animated | Static position changed, animation keys not | Add the same offset to every TransY key |
