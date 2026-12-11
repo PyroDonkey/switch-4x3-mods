@@ -146,17 +146,18 @@ def render_notes(game, version):
     tag, zip_names, urls, _ = names(game, version)
     vs = game_variants(g)
     readme = f"https://github.com/{REPO}/blob/{tag}/{g['folder']}/README.md#install"
+    not_source = '(Not "Source code": that\'s the whole repo, not the mod.)'
     if len(vs) == 1:
-        dl = f"Download **[{zip_names[0]}]({urls[0]})** from the Assets list below."
+        dl = f"Download **[{zip_names[0]}]({urls[0]})** from the Assets list below. {not_source}"
         req = f"Requires **{g['name']} v{vs[0]['game_version']}**."
     else:
-        dl = 'Download the zip for your game version from the Assets list below:\n' + '\n'.join(
+        dl = f'Download the zip for your game version from the Assets list below. {not_source}\n\n' + '\n'.join(
             f"- **v{v['game_version']}**: **[{z}]({u})**" for v, z, u in zip(vs, zip_names, urls)
         )
         req = f"Requires **{g['name']} {' or '.join('v' + v['game_version'] for v in vs)}**."
     return f"""## Download
 
-{dl} (Not "Source code": that's the whole repo, not the mod.)
+{dl}
 
 ## Install
 
