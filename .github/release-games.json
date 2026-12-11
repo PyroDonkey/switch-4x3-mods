@@ -17,9 +17,19 @@
       "mod_folder": "Native 4x3 Aspect Ratio",
       "zip_stem": "BOTW-4x3-Native",
       "title_id": "01007EF00011E000",
-      "game_version": "1.6.0",
-      "build_id": "8E9978D50BDD20B4C8395A106C27FFDE",
-      "layout_count": 4
+      "layout_count": 4,
+      "variants": [
+        {
+          "game_version": "1.6.0",
+          "build_id": "8E9978D50BDD20B4C8395A106C27FFDE",
+          "mod_root": "mod/Native 4x3 Aspect Ratio"
+        },
+        {
+          "game_version": "1.9.0",
+          "build_id": "CD57B23FA4BBAD65803D9788C01821EE",
+          "mod_root": "mod-1.9.0/Native 4x3 Aspect Ratio"
+        }
+      ]
     }
   }
 }

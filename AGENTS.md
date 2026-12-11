@@ -14,18 +14,19 @@ scripts/check_repo.py          Blocks game data, keys and decompiler dumps (pre-
 .githooks/pre-commit           Runs check_repo.py on staged files (enable: git config core.hooksPath .githooks)
 .claude/settings.json          Claude Code only: hooks that enable the git hook and deny commands that bypass it
 .github/workflows/validate.yml Reports check_repo.py failures after a push (a tripwire, not protection)
-.github/release-games.json     One entry per game: tag prefix, folders, game version, build ID, layout count
+.github/release-games.json     One entry per game: tag prefix, folders, game version, build ID, layout count (`variants`: one zip per game version)
 .github/workflows/release.yml  Publishes a GitHub release when a <prefix>-v<version> tag is pushed
 <game-folder>/                 One per game, kebab-case English title (e.g. super-mario-bros-wonder)
   README.md                    Player-facing: Download link, the install guide (## Install), what it changes, known limits
   CHANGELOG.md                 "## v<version>" sections; each becomes that release's notes
   AGENTS.md (+ CLAUDE.md)      Agent-facing: current state (source of truth), build/verify commands, addresses, gotchas
   mod/<Mod Name>/              The installable mod folder exactly as players get it (exefs/, romfs/, README.txt)
+  mod-<game version>/<Mod Name>/  Same, for a further game version whose archives differ (BotW: mod-1.9.0/)
   tools/                       Scripts that generate and check the mod
   docs/DEVELOPMENT.md          Dated log of how the mod got here
 ```
 
-Games: [`super-mario-bros-wonder/`](super-mario-bros-wonder/) (1.2.1), [`the-legend-of-zelda-breath-of-the-wild/`](the-legend-of-zelda-breath-of-the-wild/) (1.6.0).
+Games: [`super-mario-bros-wonder/`](super-mario-bros-wonder/) (1.2.1), [`the-legend-of-zelda-breath-of-the-wild/`](the-legend-of-zelda-breath-of-the-wild/) (1.6.0 and 1.9.0).
 
 ## Rules
 
@@ -48,7 +49,7 @@ Run before committing a mod change and before every release:
 ```
 python scripts/check_repo.py                       # game data / keys / dumps (also the pre-commit hook)
 python scripts/release.py check <prefix> <version> # release rules: changelog, build ID, allowlist, archive count
-# plus the game's own verifiers, listed in its AGENTS.md (SMBW: tools/verify.py, tools/verify_pchtxt.py, tools/build_stage.py --verify, tools/build_effect.py --verify; BotW: tools/verify.py)
+# plus the game's own verifiers, listed in its AGENTS.md (SMBW: tools/verify.py, tools/verify_pchtxt.py, tools/build_stage.py --verify, tools/build_effect.py --verify; BotW: tools/verify.py for each version, tools/mkpatch_190.py)
 ```
 
 No package manager, build system, linter or type checker: Python scripts run directly. `scripts/` needs only Python 3.8+ (CI uses the runner's 3.12). Game tools may need more (SMBW: Python 3.14 plus `capstone` and `lz4`).

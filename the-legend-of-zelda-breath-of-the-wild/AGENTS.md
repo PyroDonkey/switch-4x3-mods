@@ -4,11 +4,16 @@ Read the root [`../AGENTS.md`](../AGENTS.md) first. This file is the **source of
 
 ## Game and target
 
-- Title ID `01007EF00011E000`, **version 1.6.0 only**, build ID `8E9978D50BDD20B4C8395A106C27FFDE`. Tested with both DLC packs installed; without DLC is untested.
+- Title ID `01007EF00011E000`, **versions 1.6.0 and 1.9.0**:
+  - **1.6.0**: build ID `8E9978D50BDD20B4C8395A106C27FFDE`. Tested with both DLC packs installed; without DLC is untested.
+  - **1.9.0**: build ID `CD57B23FA4BBAD65803D9788C01821EE`. Played on Eden (Windows) on 2026-12-10: 3D at 4:3 with correct shadows. The UI rows below were checked item by item on 1.6.0 and not re-walked on 1.9.0.
 - Tested on Eden (yuzu family) on Windows with Graphics > Aspect Ratio > **Force 4:3**. Android and console are untested.
-- Mod folder: `mod/Native 4x3 Aspect Ratio/` = `exefs/1.6.0.pchtxt` (exact 4/3, copied from `tools/hand-edited/exefs/1.6.0.pchtxt`) + `romfs/Layout/BootUp.sblarc`, `romfs/Layout/Horse.sblarc`, `romfs/Pack/Bootup.pack` (holds `Layout/Common.sblarc`, almost every UI layout), `romfs/Pack/Title.pack` + `README.txt` (no install steps, only the link to `README.md#install`). Named "Nova Aspect Ratio 4x3 Native" in the maintainer's earlier test builds and "Aspect Ratio 4x3 Native" briefly before v1.0.0; don't rename it again.
-- Installed for testing at `%APPDATA%\eden\load\01007EF00011E000\<mod folder>`. Sync with the game closed: `robocopy "mod\Native 4x3 Aspect Ratio" "%APPDATA%\eden\load\01007EF00011E000\Native 4x3 Aspect Ratio" /MIR`. Make sure only one 4:3 folder is ticked in Eden's add-ons (older test folders contain the same archives).
-- Releases: tag prefix `botw` (`.github/release-games.json`); procedure in the root AGENTS.md "Releasing". `layout_count` there is the number of files under `romfs/` (4).
+- Mod folders (separate per game version because `Pack/Bootup.pack` and `Layout/Horse.sblarc` differ between 1.6.0 and 1.9.0):
+  - **1.6.0**: `mod/Native 4x3 Aspect Ratio/` = `exefs/1.6.0.pchtxt` (copied from `tools/hand-edited/exefs/1.6.0.pchtxt`) + 1.6.0-built `romfs/` (4 archives) + `README.txt`.
+  - **1.9.0**: `mod-1.9.0/Native 4x3 Aspect Ratio/` = `exefs/1.9.0.pchtxt` (copied from `tools/hand-edited/exefs/1.9.0.pchtxt`) + 1.9.0-built `romfs/` (4 archives) + `README.txt`.
+  - Named "Nova Aspect Ratio 4x3 Native" in the maintainer's earlier test builds and "Aspect Ratio 4x3 Native" briefly before v1.0.0; don't rename it again.
+- Installed for testing at `%APPDATA%\eden\load\01007EF00011E000\<mod folder>`. Sync with the game closed: `robocopy "mod\Native 4x3 Aspect Ratio" "%APPDATA%\eden\load\01007EF00011E000\Native 4x3 Aspect Ratio" /MIR` (or `mod-1.9.0\Native 4x3 Aspect Ratio` when testing 1.9.0). Make sure only one 4:3 folder is ticked in Eden's add-ons.
+- Releases: tag prefix `botw` (`.github/release-games.json` with `variants` for `1.6.0` and `1.9.0`); both zips are attached to the same `botw-v<version>` release. `layout_count` is 4.
 
 ## Local inputs (outside the repo)
 
@@ -16,6 +21,8 @@ Read the root [`../AGENTS.md`](../AGENTS.md) first. This file is the **source of
 | --- | --- | --- |
 | romfs 1.6.0 (base + update merged) | `<workspace>\dump\01007EF00011E000\romfs`, extracted from the maintainer's own base and v1.6.0 update NSPs. It contains the DLC-era layouts, so it is not the 1.0.0 base alone | `build.py`, `verify.py` |
 | `exefs/main` 1.6.0 | `<workspace>\work\exefs\main` (build ID above) | patch research; `mkpatch.py` (capstone) |
+| romfs 1.9.0 (base + update merged) | `<workspace>\1.9.0\romfs`, extracted from the maintainer's own base and v1.9.0 update NSP | `build.py`, `verify.py` |
+| `exefs/main` 1.9.0 (+ `main-1.9.0.bin`, the decompressed flat image) | `<workspace>\1.9.0\exefs\main` (build ID above) | `mkpatch_190.py` (either file), patch research |
 
 ## Build and verify
 
@@ -29,17 +36,32 @@ BOTW_HUD_SCALE=1.0 python -I tools/build.py "<workspace>/dump/01007EF00011E000/r
 BOTW_HUD_BASE=<hud1_dir> python -I tools/verify.py "<workspace>/dump/01007EF00011E000/romfs" <out_dir>   # must print FAILS: 0
 # then copy the 4 archives from <out_dir> into mod/Native 4x3 Aspect Ratio/romfs/ (not build_report.json), and
 # tools/hand-edited/exefs/1.6.0.pchtxt into its exefs/
+
+# 1.9.0: the same three commands with "<workspace>/1.9.0/romfs" and fresh output folders; copy the 4 archives into
+# mod-1.9.0/Native 4x3 Aspect Ratio/romfs/. The code patch is generated and checked against the binary:
+python -I tools/mkpatch_190.py "<workspace>/1.9.0/main-1.9.0.bin"   # or exefs/main (needs lz4: run without -I)
+# then copy tools/hand-edited/exefs/1.9.0.pchtxt into mod-1.9.0/Native 4x3 Aspect Ratio/exefs/
 python scripts/check_repo.py
 python scripts/release.py check botw <version>
 ```
 
 Environment switches (defaults are the shipped build): `BOTW_ROOT_MODE=children|root`, `BOTW_HUD_SCALE` (1.3333333; 1.0 = off), `BOTW_CURSOR_KEEP` (`Cursor_00`), `BOTW_GANBARI_FIX` (1; 0 = stamina wheel fix off). verify.py reads `build_report.json` from `<out_dir>`, so verify the build folder, not the mod folder.
 
-## Current state (2026-11-13, v1.0.0)
+## Current state (2026-12-10, v1.1.0)
 
-Code patch: `exefs/1.6.0.pchtxt` replaces the three aspect instructions used by the community 1.6.0 patch (`0x00E0AD68`, `0x015C2148`, `0x01271870`) with `LDR S0` of a literal `3FAAAAAB` (4/3) planted in zero padding after a nearby `ret`. Played and checked.
+Code patches:
+- `exefs/1.6.0.pchtxt` replaces the three aspect instructions used by the community 1.6.0 patch (`0x00E0AD68`, `0x015C2148`, `0x01271870`) with `LDR S0` of a literal `3FAAAAAB` (4/3) planted in zero padding after a nearby `ret`. Played and checked.
+- `exefs/1.9.0.pchtxt` (generated by `tools/mkpatch_190.py`) is a like-for-like port of the 1.6.0 patch, each site matched by function identity:
 
-Layouts (children mode: RootPane untouched because the game overwrites its scale; each direct child of RootPane gets ScaleY and TransY x0.75; panes the code rescales by name, `CODE_SCALE_PANES`, take the factor on their children):
+  | 1.6.0 | 1.9.0 | Function | 1.9.0 change |
+  | --- | --- | --- | --- |
+  | `0x00E0AD68` | `0x00D41518` | viewport-10 camera setup (near 1, far 10000, fovy 30°) | `fdiv s3` → 4/3 |
+  | `0x015C2148` | `0x010EDB0C` | camera-slot projection setter | 4/3 only when `x19` is slot A (`[0x01E39D10]+0x28`); slot B (1.6.0 `0x015C2218`) keeps the game value |
+  | `0x01271870` | `0x00EB4A28` | `sead::PerspectiveProjection::getAspect` | returns 4/3 |
+
+  All three branch to a cave at `0x015A1C64`, the zero-filled page after the end of `.text` (no padding next to the sites in 1.9.0), holding `3FAAAAAB`. Runs on Eden; console untested. Played: 3D at 4:3 with correct shadows. Do **not** patch `0x0124A79C` (offscreen projection, aspect from its render target's pixel size; broke shadows in the first port) or the `0x010EE114` getter; 1.6.0 touches neither counterpart.
+
+Layouts (1.6.0 played and checked; 1.9.0 built from 1.9.0's own files with the same rules, verify `FAILS: 0`, played on 1.9.0 but the rows below not re-walked there. The 1.9.0 build is byte-identical to the one played. Children mode: RootPane untouched because the game overwrites its scale; each direct child of RootPane gets ScaleY and TransY x0.75; panes the code rescales by name, `CODE_SCALE_PANES`, take the factor on their children):
 
 | Area | Rule (curated.py) | Status |
 | --- | --- | --- |

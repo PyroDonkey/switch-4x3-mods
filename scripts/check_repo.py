@@ -9,7 +9,7 @@ Policy: see docs/game-files-policy.md. Binary files are allowed only where a mod
 import os, re, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BINARY_OK = re.compile(r'^([^/]+/mod/[^/]+/romfs/'          # archives a mod overrides
+BINARY_OK = re.compile(r'^([^/]+/mod(?:-[^/]+)?/[^/]+/romfs/'          # archives a mod overrides
                        r'|[^/]+/tools/hand-edited/'           # hand-edited archives the build copies in
                        r'|(?:[^/]+/)?docs/.+\.(?:png|jpe?g|webp)$)')
 FORBIDDEN_EXT = ('.nsp', '.xci', '.nsz', '.xcz', '.nca', '.ncz', '.tik', '.cert', '.keys', '.nso', '.nro',

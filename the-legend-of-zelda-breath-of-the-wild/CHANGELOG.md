@@ -2,6 +2,13 @@
 
 Newest first. Each release's section becomes its GitHub release notes.
 
+## v1.1.0
+
+Adds support for **game v1.9.0**. There are now two zips: download the one for your game version (v1.6.0 or v1.9.0). The v1.6.0 mod is unchanged.
+
+- v1.9.0: the 3D view renders at exactly 4:3.
+- v1.9.0: the same HUD, menu and map changes as on v1.6.0, built from v1.9.0's own game files (v1.9.0 changed some of them, so the v1.6.0 files must not be used on v1.9.0).
+
 ## v1.0.0
 
 For game v1.6.0.

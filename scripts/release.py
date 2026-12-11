@@ -44,13 +44,28 @@ def game_cfg(game):
     return CONFIG['games'][game]
 
 
+def game_variants(g):
+    if 'variants' in g:
+        return g['variants']
+    return [{'game_version': g['game_version'], 'build_id': g['build_id'], 'mod_root': f"mod/{g['mod_folder']}"}]
+
+
+def variant_zip(game, version, gv):
+    g = game_cfg(game)
+    tag = f'{game}-v{version}'
+    zip_name = f"{g['zip_stem']}-v{version}-for-game-{gv}.zip"
+    url = f'https://github.com/{REPO}/releases/download/{tag}/{zip_name}'
+    return zip_name, url
+
+
 def names(game, version):
     g = game_cfg(game)
     tag = f'{game}-v{version}'
-    zip_name = f"{g['zip_stem']}-v{version}-for-game-{g['game_version']}.zip"
-    url = f'https://github.com/{REPO}/releases/download/{tag}/{zip_name}'
-    title = f"{g['name']} 4:3 v{version} (for game v{g['game_version']})"
-    return tag, zip_name, url, title
+    vs = game_variants(g)
+    zips = [variant_zip(game, version, v['game_version']) for v in vs]
+    ver_label = ' / '.join(f"v{v['game_version']}" for v in vs)
+    title = f"{g['name']} 4:3 v{version} (for game {ver_label})"
+    return tag, [z for z, _ in zips], [u for _, u in zips], title
 
 
 def is_prerelease(version):
@@ -71,10 +86,11 @@ def changelog_section(game, version):
     raise ReleaseError(f"{g['folder']}/CHANGELOG.md has no '## v{version}' section")
 
 
-def mod_files(game):
-    """{path inside the mod folder: bytes} for the mod folder as committed at HEAD."""
+def mod_files(game, mod_root=None):
+    """{path inside the mod folder: bytes} for a mod folder as committed at HEAD."""
     g = game_cfg(game)
-    prefix = f"{g['folder']}/mod/{g['mod_folder']}/"
+    root = mod_root or f"mod/{g['mod_folder']}"
+    prefix = f"{g['folder']}/{root}/"
     raw = git('archive', '--format=tar', 'HEAD', prefix)
     files = {}
     with tarfile.open(fileobj=io.BytesIO(raw)) as t:
@@ -91,47 +107,60 @@ def check(game, version):
     if not SEMVER.match(version):
         raise ReleaseError(f"version '{version}' is not SemVer (e.g. 1.0.0 or 1.1.0-rc.1), no leading v")
     changelog_section(game, version)
-    files = mod_files(game)
     problems = []
-    for p in files:
-        if not (re.fullmatch(r'exefs/[^/]+\.pchtxt', p) or p.startswith('romfs/') or p == 'README.txt'):
-            problems.append(f'not allowed in a release: {p}')
-    romfs = [p for p in files if p.startswith('romfs/')]
-    if len(romfs) != g['layout_count']:
-        problems.append(f"romfs has {len(romfs)} files, expected {g['layout_count']}")
-    patches = [p for p in files if p.startswith('exefs/')]
-    if not patches:
-        problems.append('no exefs/*.pchtxt')
-    for p in patches:
-        first = files[p].decode('utf-8', errors='replace').lstrip('﻿').splitlines()[0].strip()
-        if first.upper() != f"@NSOBID-{g['build_id']}".upper():
-            problems.append(f"{p}: first line is '{first}', expected @nsobid-{g['build_id']}")
-    readme = files.get('README.txt', b'').decode('utf-8', errors='replace')
     guide = f"https://github.com/{REPO}/blob/main/{g['folder']}/README.md#install"
-    if not readme:
-        problems.append('README.txt missing')
-    elif g['game_version'] not in readme or guide not in readme:
-        problems.append(f"README.txt must name game version {g['game_version']} and link the install guide {guide}")
+    built = []
+    for v in game_variants(g):
+        gv, bid, mroot = v['game_version'], v['build_id'], v['mod_root']
+        files = mod_files(game, mroot)
+        built.append((v, files))
+        for p in files:
+            if not (re.fullmatch(r'exefs/[^/]+\.pchtxt', p) or p.startswith('romfs/') or p == 'README.txt'):
+                problems.append(f'{mroot}: not allowed in a release: {p}')
+        romfs = [p for p in files if p.startswith('romfs/')]
+        if len(romfs) != g['layout_count']:
+            problems.append(f"{mroot}: romfs has {len(romfs)} files, expected {g['layout_count']}")
+        patches = [p for p in files if p.startswith('exefs/')]
+        if not patches:
+            problems.append(f'{mroot}: no exefs/*.pchtxt')
+        for p in patches:
+            first = files[p].decode('utf-8', errors='replace').lstrip('\ufeff').splitlines()[0].strip()
+            if first.upper() != f"@NSOBID-{bid}".upper():
+                problems.append(f"{mroot}/{p}: first line is '{first}', expected @nsobid-{bid}")
+        readme = files.get('README.txt', b'').decode('utf-8', errors='replace')
+        if not readme:
+            problems.append(f'{mroot}: README.txt missing')
+        elif gv not in readme or guide not in readme:
+            problems.append(f"{mroot}/README.txt must name game version {gv} and link the install guide {guide}")
     game_readme = git('show', f"HEAD:{g['folder']}/README.md", check=False).decode('utf-8')
     if not re.search(r'^## Install\s*$', game_readme, re.M):
         problems.append(f"{g['folder']}/README.md has no '## Install' section (the only install guide; links point to #install)")
     problems += check_repo.problems()
     if problems:
         raise ReleaseError('checks failed:\n  ' + '\n  '.join(problems))
-    return files
+    return built
 
 
 def render_notes(game, version):
     g = game_cfg(game)
-    tag, zip_name, url, title = names(game, version)
+    tag, zip_names, urls, _ = names(game, version)
+    vs = game_variants(g)
     readme = f"https://github.com/{REPO}/blob/{tag}/{g['folder']}/README.md#install"
+    if len(vs) == 1:
+        dl = f"Download **[{zip_names[0]}]({urls[0]})** from the Assets list below."
+        req = f"Requires **{g['name']} v{vs[0]['game_version']}**."
+    else:
+        dl = 'Download the zip for your game version from the Assets list below:\n' + '\n'.join(
+            f"- **v{v['game_version']}**: **[{z}]({u})**" for v, z, u in zip(vs, zip_names, urls)
+        )
+        req = f"Requires **{g['name']} {' or '.join('v' + v['game_version'] for v in vs)}**."
     return f"""## Download
 
-Download **[{zip_name}]({url})** from the Assets list below. (Not "Source code": that's the whole repo, not the mod.)
+{dl} (Not "Source code": that's the whole repo, not the mod.)
 
 ## Install
 
-Requires **{g['name']} v{g['game_version']}**. Follow the **[install guide]({readme})** (Windows and Android, updating from an older version, troubleshooting).
+{req} Follow the **[install guide]({readme})** (Windows and Android, updating from an older version, troubleshooting).
 
 ## What's new
 
@@ -146,34 +175,46 @@ def package(game, version, out=DIST):
     g = game_cfg(game)
     if git('status', '--porcelain').strip():
         print('warning: uncommitted changes; the zip is built from HEAD and does not include them')
-    files = check(game, version)
-    tag, zip_name, url, title = names(game, version)
+    built = check(game, version)
+    tag, zip_names, urls, title = names(game, version)
     os.makedirs(out, exist_ok=True)
     stamp = int(git('log', '-1', '--format=%ct', 'HEAD').decode().strip())
     date_time = time.gmtime(stamp)[:6]
-    path = os.path.join(out, zip_name)
-    with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
-        for p in sorted(files):
-            info = zipfile.ZipInfo(f"{g['mod_folder']}/{p}", date_time)
-            info.compress_type = zipfile.ZIP_DEFLATED
-            info.external_attr = 0o644 << 16
-            z.writestr(info, files[p])
+    paths = []
+    for (v, files), zip_name in zip(built, zip_names):
+        path = os.path.join(out, zip_name)
+        with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+            for p in sorted(files):
+                info = zipfile.ZipInfo(f"{g['mod_folder']}/{p}", date_time)
+                info.compress_type = zipfile.ZIP_DEFLATED
+                info.external_attr = 0o644 << 16
+                z.writestr(info, files[p])
+        print(f'packaged {path} ({os.path.getsize(path) / 1e6:.1f} MB, {len(files)} files)')
+        paths.append(path)
     with open(os.path.join(out, 'notes.md'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(render_notes(game, version))
     with open(os.path.join(out, 'title.txt'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(title)
-    print(f'packaged {path} ({os.path.getsize(path) / 1e6:.1f} MB, {len(files)} files)')
-    return path
+    return paths[0] if len(paths) == 1 else paths
 
 
 def update_links(game, version):
     """Rewrite the one-line <!-- download:<game> --> markers in the root and game READMEs."""
     g = game_cfg(game)
-    tag, zip_name, url, title = names(game, version)
+    tag, zip_names, urls, title = names(game, version)
+    vs = game_variants(g)
     releases = f'https://github.com/{REPO}/releases'
+    if len(vs) == 1:
+        root_txt = f'[Download v{version}]({urls[0]})'
+        game_txt = f"**[Download v{version} (for game v{vs[0]['game_version']})]({urls[0]})** · [All releases]({releases})"
+    else:
+        root_txt = ' · '.join(f"[Download v{version} ({v['game_version']})]({u})" for v, u in zip(vs, urls))
+        game_txt = ' · '.join(
+            f"**[Download v{version} (for game v{v['game_version']})]({u})**" for v, u in zip(vs, urls)
+        ) + f" · [All releases]({releases})"
     content = {
-        'README.md': f'[Download v{version}]({url})',
-        f"{g['folder']}/README.md": f"**[Download v{version} (for game v{g['game_version']})]({url})** · [All releases]({releases})",
+        'README.md': root_txt,
+        f"{g['folder']}/README.md": game_txt,
     }
     for rel, text in content.items():
         path = os.path.join(ROOT, rel)
@@ -205,20 +246,21 @@ def gh():
     raise ReleaseError('GitHub CLI (gh) not found; install it and run `gh auth login`')
 
 
-def wait_for_release(tag, zip_name, timeout=1200):
-    """Poll GitHub until the workflow has published <tag> with <zip_name> attached."""
+def wait_for_release(tag, zip_names, timeout=1200):
+    """Poll GitHub until the workflow has published <tag> with all <zip_names> attached."""
     deadline = time.time() + timeout
     while time.time() < deadline:
         r = subprocess.run([gh(), 'release', 'view', tag, '--repo', REPO, '--json', 'assets,isDraft'],
                            capture_output=True, text=True)
         if r.returncode == 0:
             info = json.loads(r.stdout)
-            if not info['isDraft'] and any(a['name'] == zip_name for a in info['assets']):
+            assets = {a['name'] for a in info['assets']}
+            if not info['isDraft'] and all(z in assets for z in zip_names):
                 return
         time.sleep(15)
-    raise ReleaseError(f'no published release {tag} with {zip_name} after {timeout // 60} min. Check the Actions tab; '
-                       f'once the release exists, run: python scripts/release.py links {tag.split("-v")[0]} '
-                       f'{tag.split("-v", 1)[1]}')
+    raise ReleaseError(f'no published release {tag} with {", ".join(zip_names)} after {timeout // 60} min. '
+                       f'Check the Actions tab; once the release exists, run: '
+                       f'python scripts/release.py links {tag.split("-v")[0]} {tag.split("-v", 1)[1]}')
 
 
 COLLAPSED = '<details>'
@@ -269,7 +311,7 @@ def collapse(game, version, dry_run=False):
 
 def links(game, version):
     """Point the README Download links at a published release, commit and push; then fold older release notes."""
-    tag, zip_name, url, title = names(game, version)
+    tag, zip_names, urls, title = names(game, version)
     require_clean_main()
     changed = update_links(game, version)
     if not git('status', '--porcelain').strip():
@@ -278,12 +320,12 @@ def links(game, version):
         git('add', *changed)
         git('commit', '-m', f'Point Download links at {game} v{version}')
         git('push', 'origin', 'main')
-        print(f'Download links updated: {url}')
+        print(f'Download links updated: {", ".join(urls)}')
     collapse(game, version)
 
 
 def publish(game, version):
-    tag, zip_name, url, title = names(game, version)
+    tag, zip_names, urls, title = names(game, version)
     require_clean_main()
     if git('tag', '--list', tag).strip() or git('ls-remote', '--tags', 'origin', f'refs/tags/{tag}').strip():
         raise ReleaseError(f'tag {tag} already exists')
@@ -291,7 +333,7 @@ def publish(game, version):
     git('tag', '-a', tag, '-m', title)
     git('push', '--atomic', 'origin', 'main', tag)
     print(f'pushed {tag}; waiting for GitHub Actions to publish https://github.com/{REPO}/releases/tag/{tag}')
-    wait_for_release(tag, zip_name)
+    wait_for_release(tag, zip_names)
     print('release published')
     if not is_prerelease(version):
         links(game, version)

@@ -1,0 +1,154 @@
+"""Generate and check the shipped BotW 1.9.0 code patch (exact 4:3 3D aspect).
+
+usage: python -I tools/mkpatch_190.py <main> [out.pchtxt]
+
+<main> is the 1.9.0 exefs `main`, either the NSO itself (needs the `lz4` module; run without -I if it lives
+in your user site-packages) or the decompressed flat image. Default output:
+tools/hand-edited/exefs/1.9.0.pchtxt (copied into mod-1.9.0/ as is).
+
+Like-for-like port of the shipped 1.6.0 patch (tools/hand-edited/exefs/1.6.0.pchtxt): the same three aspect
+writes, located in 1.9.0 by function identity, not by instruction shape (see docs/DEVELOPMENT.md):
+
+  1.6.0 0x00E0AD68 -> 1.9.0 0x00D41518  viewport-10 camera setup (near 1, far 10000, fovy 30 deg); fdiv s3 -> 4/3
+  1.6.0 0x015C2148 -> 1.9.0 0x010EDB0C  camera-slot projection setter; 4/3 only for slot A
+                                        ([0x01E39D10] + 0x28). 1.6.0 inlined slot A (patched) and slot B
+                                        (0x015C2218, left alone); 1.9.0 shares one function, hence the check.
+  1.6.0 0x01271870 -> 1.9.0 0x00EB4A28  sead::PerspectiveProjection::getAspect -> 4/3
+
+1.9.0 has no padding next to these sites, so each branches to a cave in the zero-filled page after the end
+of .text (0x015A1C64). The script refuses to write unless the original instructions and the cave match.
+"""
+import os, struct, sys
+
+BUILD_ID = 'CD57B23FA4BBAD65803D9788C01821EE'
+TEXT_END = 0x015A1C64
+SITE_VIEWPORT, SITE_SLOT, SITE_GETASPECT = 0x00D41518, 0x010EDB0C, 0x00EB4A28
+ORIGINAL = {SITE_VIEWPORT: 0x1E211803,   # fdiv s3, s0, s1
+            SITE_SLOT: 0x1E211800,       # fdiv s0, s0, s1
+            SITE_GETASPECT: 0xBD40B000}  # ldr s0, [x0, #0xb0]
+SINGLETON = 0x01E39D10                   # camera-slot owner; slot A at +0x28 (wrapper 0x010ED820)
+CAVE = TEXT_END
+LIT = CAVE + 0x30
+FOUR_THIRDS = 0x3FAAAAAB
+
+
+def b(pc, t):
+    return 0x14000000 | (((t - pc) >> 2) & 0x3FFFFFF)
+
+
+def b_ne(pc, t):
+    return 0x54000001 | ((((t - pc) >> 2) & 0x7FFFF) << 5)
+
+
+def ldr_s(pc, t, rt):
+    return 0x1C000000 | ((((t - pc) >> 2) & 0x7FFFF) << 5) | rt
+
+
+def adrp(pc, t, rd):
+    o = ((t & ~0xFFF) - (pc & ~0xFFF)) >> 12
+    return 0x90000000 | ((o & 3) << 29) | (((o >> 2) & 0x7FFFF) << 5) | rd
+
+
+def load_text(path):
+    d = open(path, 'rb').read()
+    if d[:4] != b'NSO0':
+        return d
+    bid = d[0x40:0x50].hex().upper()
+    if bid != BUILD_ID:
+        sys.exit(f'build ID {bid}, expected {BUILD_ID} (game 1.9.0)')
+    flags = struct.unpack_from('<I', d, 0xC)[0]
+    foff, _, size = struct.unpack_from('<III', d, 0x10)
+    raw = d[foff:foff + struct.unpack_from('<I', d, 0x60)[0]]
+    if flags & 1:
+        import lz4.block
+        raw = lz4.block.decompress(raw, uncompressed_size=size)
+    return raw
+
+
+def build(text):
+    patches = [
+        (SITE_VIEWPORT, b(SITE_VIEWPORT, CAVE)),
+        (SITE_SLOT, b(SITE_SLOT, CAVE + 0x08)),
+        (SITE_GETASPECT, b(SITE_GETASPECT, CAVE + 0x28)),
+    ]
+    cave = [
+        ldr_s(CAVE + 0x00, LIT, 3),                  # site 1: s3 = 4/3
+        b(CAVE + 0x04, SITE_VIEWPORT + 4),
+        0x1E211800,                                  # site 2: fdiv s0, s0, s1 (game value)
+        adrp(CAVE + 0x0C, SINGLETON, 8),
+        0xF9400000 | ((SINGLETON & 0xFFF) // 8 << 10) | (8 << 5) | 8,   # ldr x8, [x8, #lo12]
+        0x91000000 | (0x28 << 10) | (8 << 5) | 8,    # add x8, x8, #0x28 (slot A)
+        0xEB13011F,                                  # cmp x8, x19
+        b_ne(CAVE + 0x1C, CAVE + 0x24),              # not slot A: keep game value
+        ldr_s(CAVE + 0x20, LIT, 0),                  # slot A: s0 = 4/3
+        b(CAVE + 0x24, SITE_SLOT + 4),
+        ldr_s(CAVE + 0x28, LIT, 0),                  # site 3: getAspect returns 4/3
+        0xD65F03C0,                                  # ret
+        FOUR_THIRDS,
+    ]
+    patches += [(CAVE + 4 * i, w) for i, w in enumerate(cave)]
+    return patches
+
+
+def check(img, patches):
+    problems = []
+    if len(img) < TEXT_END:
+        problems.append(f'image is {len(img):#x} bytes, too short for .text end {TEXT_END:#x}')
+    for a, w in ORIGINAL.items():
+        got = struct.unpack_from('<I', img, a)[0] if a + 4 <= len(img) else None
+        if got != w:
+            problems.append(f'{a:08X}: expected original {w:08X}, found {got if got is None else format(got, "08X")}')
+    tail = img[TEXT_END:LIT + 4]
+    if any(tail):
+        problems.append('cave after .text is not zero-filled')
+    for a, _ in patches:
+        if a >= TEXT_END and a + 4 > (TEXT_END + 0xFFF) & ~0xFFF:
+            problems.append(f'{a:08X}: cave runs past the .text page')
+    return problems
+
+
+def render(patches):
+    hx = lambda w: struct.pack('<I', w).hex().upper()
+    p = dict(patches)
+    lines = [
+        f'@nsobid-{BUILD_ID}', '', '@flag print_values', '@flag offset_shift 0x100', '',
+        '// Native 4x3 Aspect Ratio: 3D aspect ratio 16:9 -> exactly 4:3 (BOTW 1.9.0 only).',
+        '// Generated by tools/mkpatch_190.py: like-for-like port of the shipped 1.6.0 patch (the same three',
+        '// aspect writes, located in 1.9.0). Each site branches to a cave in the zero-filled page after the',
+        '// end of .text (0x015A1C64) that holds the exact float 4/3 = 3FAAAAAB.',
+        '// Do NOT enable together with another BOTW aspect patch.', '', '@enabled',
+        '// 0x00D41518 fdiv s3,s0,s1: viewport-10 camera setup (1.6.0 0x00E0AD68) -> 4/3',
+        f'00D41518 {hx(p[SITE_VIEWPORT])}',
+        '// 0x010EDB0C fdiv s0,s0,s1: camera-slot projection setter (1.6.0 0x015C2148) -> 4/3 for slot A only',
+        f'010EDB0C {hx(p[SITE_SLOT])}',
+        '// 0x00EB4A28 ldr s0,[x0,#0xb0]: sead::PerspectiveProjection::getAspect (1.6.0 0x01271870) -> 4/3',
+        f'00EB4A28 {hx(p[SITE_GETASPECT])}',
+        '// cave: site 1 (+0x00), site 2 slot-A check (+0x08), site 3 (+0x28), literal 4/3 (+0x30)',
+    ]
+    lines += [f'{a:08X} {hx(w)}' for a, w in patches if a >= CAVE]
+    lines.append('@stop')
+    return '\n'.join(lines) + '\n'
+
+
+def main(argv):
+    if len(argv) not in (1, 2):
+        sys.exit(__doc__)
+    here = os.path.dirname(os.path.abspath(__file__))
+    out = argv[1] if len(argv) == 2 else os.path.join(here, 'hand-edited', 'exefs', '1.9.0.pchtxt')
+    img = load_text(argv[0])
+    patches = build(img)
+    problems = check(img, patches)
+    if problems:
+        sys.exit('refusing to write:\n  ' + '\n  '.join(problems))
+    text = render(patches)
+    if os.path.exists(out) and open(out, encoding='utf-8').read() == text:
+        print(f'{out}: up to date')
+        return
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    with open(out, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(text)
+    print(f'wrote {out}')
+
+
+if __name__ == '__main__':
+    main(sys.argv[1:])
