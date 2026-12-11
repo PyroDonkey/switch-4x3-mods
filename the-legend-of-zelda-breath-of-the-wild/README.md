@@ -4,7 +4,7 @@
 
 Plays Breath of the Wild natively at 4:3 instead of stretching or letterboxing it. The 3D view renders at 4:3, and the HUD, menus and Sheikah Slate map are re-laid out for the taller screen so nothing is squashed.
 
-<!-- download:botw -->**[Download v1.0.0 (for game v1.6.0)](https://github.com/PyroDonkey/switch-4x3-mods/releases/download/botw-v1.0.0/BOTW-4x3-Native-v1.0.0-for-game-1.6.0.zip)** · [All releases](https://github.com/PyroDonkey/switch-4x3-mods/releases)<!-- /download:botw -->
+<!-- download:botw -->**[Download v1.1.0 (for game v1.6.0)](https://github.com/PyroDonkey/switch-4x3-mods/releases/download/botw-v1.1.0/BOTW-4x3-Native-v1.1.0-for-game-1.6.0.zip)** · **[Download v1.1.0 (for game v1.9.0)](https://github.com/PyroDonkey/switch-4x3-mods/releases/download/botw-v1.1.0/BOTW-4x3-Native-v1.1.0-for-game-1.9.0.zip)** · [All releases](https://github.com/PyroDonkey/switch-4x3-mods/releases)<!-- /download:botw -->
 
 Requires **game version 1.6.0 or 1.9.0** (download the zip matching your game version). Tested on Windows on v1.6.0 (with both DLC packs installed) and on v1.9.0; v1.9.0 was also played on Android. Other versions of the game are not supported.
 
