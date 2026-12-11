@@ -9,6 +9,12 @@
       "title_id": "010015100B514000",
       "game_version": "1.2.1",
       "build_id": "FF773E90972D544EB79406EAA65396D53C43EFB9",
+      "segments": [
+        ["0x00000000", "0x02138650"],
+        ["0x02139000", "0x0338BC78"],
+        ["0x0338C000", "0x03728DF8"]
+      ],
+      "outside_segments_known": "Code caves at 0x02138780-0x02138FF7 sit in the padding after .text; native runners (nxnative family) do not apply them. See super-mario-bros-wonder/AGENTS.md",
       "layout_count": 130
     },
     "botw": {
@@ -22,12 +28,22 @@
         {
           "game_version": "1.6.0",
           "build_id": "8E9978D50BDD20B4C8395A106C27FFDE",
-          "mod_root": "mod/Native 4x3 Aspect Ratio"
+          "mod_root": "mod/Native 4x3 Aspect Ratio",
+          "segments": [
+            ["0x00000000", "0x02129BA4"],
+            ["0x0212A000", "0x02A6CDC8"],
+            ["0x02A6D000", "0x02C89D68"]
+          ]
         },
         {
           "game_version": "1.9.0",
           "build_id": "CD57B23FA4BBAD65803D9788C01821EE",
-          "mod_root": "mod-1.9.0/Native 4x3 Aspect Ratio"
+          "mod_root": "mod-1.9.0/Native 4x3 Aspect Ratio",
+          "segments": [
+            ["0x00000000", "0x015A1C64"],
+            ["0x015A2000", "0x01B79330"],
+            ["0x01B7A000", "0x01DB21D8"]
+          ]
         }
       ]
     }

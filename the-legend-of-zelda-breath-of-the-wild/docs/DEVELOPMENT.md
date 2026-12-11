@@ -56,3 +56,9 @@ Playing 1.9.0, some shadows rendered wrong while the 4:3 framing and UI looked r
 - **Patch:** `tools/mkpatch_190.py` writes `tools/hand-edited/exefs/1.9.0.pchtxt`: `0x00D41518` → 4/3; `0x010EDB0C` (the shared slot setter) → 4/3 only when `x19 == [0x01E39D10] + 0x28` (slot A); `0x00EB4A28` `getAspect` → 4/3. `.text` has no zero run of 64 bytes or more, so the cave stays in the zero page after `.text` (`0x015A1C64`), which the earlier builds showed Eden executes. The script refuses to write unless the three original instructions and the cave match.
 - **Result:** played on Eden (Windows): 3D at 4:3, shadows correct. The 1.9.0 layouts were rebuilt from the 1.9.0 romfs (verify `FAILS: 0`), and all four archives are byte-identical to the ones played. Console untested.
 
+## 1.9.0 on Peanuts Native: patch kept inside .text (2026-12-10)
+
+The release zip crashed on Peanuts Native (a native runner on Android, Retroid Pocket Nova) with `CRASH sig=4 pc=main+0x15a1c6c lr=main+0x10edae0`. That pc is cave+0x08, the slot-A check, reached from the patched branch at `0x010EDB0C`. So Peanuts applied the patch lines inside `.text` but not the cave lines in the zero page after it: the branch landed on zeros (`udf #0`, SIGILL). Eden applies both.
+
+`.text` has no zero run of 64 bytes or more, but it has 4,684 alignment gaps of 4-12 bytes between functions; 4,677 are zero-filled, follow `ret`/`b`/`br`, end on a 16-byte boundary and are no branch's target. No aligned 4/3 float exists in rodata. The patch now uses those gaps: sites 1 and 3 load 4/3 in place from a literal in a gap within `ldr` reach, and site 2's slot-A check runs through four 12-byte gaps chained with `b`, using `fcsel` instead of a conditional branch. Applying the patch to a copy of the image and disassembling caught an encoding slip (`fcsel s0, s1, s1`, which would have given slot B 4/3 too) before it shipped. Built, not yet played.
+

@@ -47,7 +47,49 @@ def game_cfg(game):
 def game_variants(g):
     if 'variants' in g:
         return g['variants']
-    return [{'game_version': g['game_version'], 'build_id': g['build_id'], 'mod_root': f"mod/{g['mod_folder']}"}]
+    v = {'game_version': g['game_version'], 'build_id': g['build_id'], 'mod_root': f"mod/{g['mod_folder']}"}
+    for k in ('segments', 'outside_segments_known'):
+        if k in g:
+            v[k] = g[k]
+    return [v]
+
+
+PATCH_LINE = re.compile(r'^([0-9A-Fa-f]{1,8})\s+(?:([0-9A-Fa-f]+)|"((?:[^"\\]|\\.)*)")\s*(?://.*)?$')
+
+
+def pchtxt_writes(text):
+    """[(flat image offset, byte count, line number)] for every patch line a loader applies (enabled, before @stop).
+
+    With `@flag offset_shift 0x100` (the usual case) the address is the offset in the decompressed image, where
+    .text starts at 0."""
+    shift, enabled, out = 0, False, []
+    for n, raw in enumerate(text.lstrip('﻿').splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith('//'):
+            continue
+        low = line.lower()
+        if low.startswith('@stop'):
+            break
+        if low.startswith('@flag offset_shift'):
+            shift = int(line.split()[2], 0)
+        elif low.startswith('@enabled'):
+            enabled = True
+        elif low.startswith('@disabled'):
+            enabled = False
+        elif enabled and not line.startswith('@'):
+            m = PATCH_LINE.match(line)
+            if m:
+                size = len(m.group(2)) // 2 if m.group(2) is not None else len(m.group(3).encode())
+                out.append((int(m.group(1), 16) + shift - 0x100, size, n))
+    return out
+
+
+def outside_segments(text, segments):
+    """Patch lines not wholly inside one segment ([start, end) offsets of .text, .rodata, .data): writes into the
+    padding between or after the segments."""
+    segs = [(int(s, 16), int(e, 16)) for s, e in segments]
+    return [(a, size, n) for a, size, n in pchtxt_writes(text)
+            if not any(s <= a and a + size <= e for s, e in segs)]
 
 
 def variant_zip(game, version, gv):
@@ -124,9 +166,25 @@ def check(game, version):
         if not patches:
             problems.append(f'{mroot}: no exefs/*.pchtxt')
         for p in patches:
-            first = files[p].decode('utf-8', errors='replace').lstrip('\ufeff').splitlines()[0].strip()
+            text = files[p].decode('utf-8', errors='replace')
+            first = text.lstrip('\ufeff').splitlines()[0].strip()
             if first.upper() != f"@NSOBID-{bid}".upper():
                 problems.append(f"{mroot}/{p}: first line is '{first}', expected @nsobid-{bid}")
+            # Every patch byte must be inside a segment: native runners (nxnative family) rebuild the module from its
+            # segments, so a cave in the padding after .text runs in an emulator but is gone there (SIGILL).
+            if 'segments' not in v:
+                problems.append(f"{mroot}: .github/release-games.json gives no segments (.text/.rodata/.data) for game {gv}")
+                continue
+            bad = outside_segments(text, v['segments'])
+            if bad:
+                where = ', '.join(f'line {n} ({a:08X})' for a, _, n in bad[:5]) + (' ...' if len(bad) > 5 else '')
+                msg = (f"{mroot}/{p}: {len(bad)} patch line(s) write outside the module's segments (padding): "
+                       f"{where}. Keep code caves and literals inside .text "
+                       f"(docs/aspect-ratio-guide.md: Step 3, Code caves)")
+                if v.get('outside_segments_known'):
+                    print(f'warning (outside_segments_known in release-games.json): {msg}')
+                else:
+                    problems.append(msg)
         readme = files.get('README.txt', b'').decode('utf-8', errors='replace')
         if not readme:
             problems.append(f'{mroot}: README.txt missing')
@@ -224,6 +282,16 @@ def update_links(game, version):
         if not pat.search(src):
             raise ReleaseError(f'{rel}: no <!-- download:{game} --> marker')
         new = pat.sub(lambda m: m.group(1) + text + m.group(2), src)
+        if rel == 'README.md':
+            # The "Needs game version" cell follows the published release too, so the table never offers a game
+            # version whose zip isn't on the releases page yet.
+            lines = new.split('\n')
+            for i, line in enumerate(lines):
+                if f'<!-- download:{game} -->' in line and line.lstrip().startswith('|'):
+                    cells = line.split('|')
+                    cells[2] = f" {' or '.join(v['game_version'] for v in vs)} "
+                    lines[i] = '|'.join(cells)
+            new = '\n'.join(lines)
         with open(path, 'w', encoding='utf-8', newline='\n') as f:
             f.write(new)
     return list(content)

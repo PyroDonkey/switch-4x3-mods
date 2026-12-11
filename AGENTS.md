@@ -31,6 +31,7 @@ Games: [`super-mario-bros-wonder/`](super-mario-bros-wonder/) (1.2.1), [`the-leg
 ## Rules
 
 - **Game files: follow [`docs/game-files-policy.md`](docs/game-files-policy.md).** In short: commit only archives the build changed, never dumps, keys, executables, extracted trees, Ghidra projects or unchanged game files. Never copy files from a workspace into the repo except a tool's build output into `<game>/mod/`.
+- **Code patches stay inside the module's segments; new code goes inside `.text`.** Never put a code cave or literal in the padding after `.text` (or between any segments): emulators run it, but native runners (nxnative family, e.g. Peanuts Native) rebuild the module from its segments and crash. `release.py check` enforces this from each game version's `segments` in `.github/release-games.json`. How to find room: the guide's "Code caves" rule (Step 3).
 - **Never bypass the pre-commit check** (`--no-verify`, `git commit -n`, `git add -f`, changing `core.hooksPath`). If it blocks something, fix the cause. In a fresh clone, run `git config core.hooksPath .githooks` first.
 - **Don't commit or push unless the maintainer asks** (a release request counts as asking).
 - **Quote, don't dump:** never put key contents, whole decompiled functions, disassembly listings or data dumps into docs, commit messages, PR text or changelogs. Cite addresses and a few lines. Tool outputs holding original values (`build_report.json`, decompiler output) stay outside the repo.
@@ -78,7 +79,7 @@ Only the human tester can play (the emulator is bound to a physical controller).
 1. Create `<game-folder>/` with the layout above; copy the README (with its `<!-- download:<prefix> -->` marker and its `## Install` guide), the short `README.txt` that links to it, CHANGELOG and AGENTS.md structure from Super Mario Bros. Wonder. Use a generic mod folder name (players see it in the emulator's add-on list; renaming after a release leaves them with two copies).
 2. Set up its workspace outside the repo and extract the originals for the exact game version (never a third party's cached copies); list both in its AGENTS.md "Local inputs". See the checklist in `docs/game-files-policy.md`.
 3. Follow the guide's Workflow and tools section: build ID, 3D patch, camera, layouts, verification. The build must write only changed archives and the verifier must fail on unchanged output.
-4. Register it in `.github/release-games.json` under a short tag prefix (e.g. `botw`). The workflow needs no change.
+4. Register it in `.github/release-games.json` under a short tag prefix (e.g. `botw`), with each game version's `segments` (`.text`, `.rodata`, `.data` start/end from the NSO header) so `release.py check` can reject patch bytes outside them. The workflow needs no change.
 5. Generalise shared tools only when a second game actually needs them; until then each game keeps its own `tools/`.
 6. Add a row with its own download marker to the table in the root `README.md`, and add it to the list above.
 
