@@ -41,7 +41,7 @@ Games: [`super-mario-bros-wonder/`](super-mario-bros-wonder/) (1.2.1), [`the-leg
 - **Each mod targets exact game builds.** A `.pchtxt` applies only when its `@nsobid` matches; say in the game's README which versions are supported.
 - **Report test status honestly.** Separate "confirmed in game" from "built, not yet played" in READMEs, AGENTS.md and commit messages.
 - Keep each game's `AGENTS.md` current-state section up to date in the same commit as the change; put the narrative in `docs/DEVELOPMENT.md`.
-- **Player-facing text names no emulators** and never links to emulator downloads: say "Switch emulators on Windows and Android". The one named exception is Peanuts Native, the native runner on Android (maintainer decision, 2026-12-16): player text may say a mod was tested on it, still without a download link. Developer docs (AGENTS.md, DEVELOPMENT.md, the guide) may name the emulator used for testing.
+- **Player-facing text names no emulators** and never links to emulator downloads: say "Switch emulators on Windows and Android", and for Peanuts Native and other nxnative builds say "native runners on Android" (maintainer decision, 2026-12-16: player text names no way to emulate or recompile games). Developer docs (AGENTS.md, DEVELOPMENT.md, the guide) may name the emulator used for testing.
 
 ## Checks
 
