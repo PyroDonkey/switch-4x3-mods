@@ -5,6 +5,7 @@ usage: python -I verify.py <tools_dir> <orig_layout_dir> <out_dir>/romfs/Layout
 import sys, os, json, struct, collections
 sys.path.insert(0, sys.argv[1])
 from lyt import *
+import build
 from compression import zstd
 
 scratch, ORIG, OUT = sys.argv[1:4]
@@ -19,6 +20,7 @@ EDGE_EXEMPT = {('Pause', 'L_ConnectionState')}   # top of the Pause right column
 
 orig = {b: raw for b, _, raw, _ in load_layout_dir(ORIG)}
 problems, stats = [], collections.Counter()
+seen_out = set()
 
 
 def bounds(root):
@@ -45,6 +47,7 @@ def bounds(root):
 
 
 for base, path, raw, ents in load_layout_dir(OUT):
+    seen_out.add(base)
     if base == 'GrandWorldMap':      # hand-edited (tools\hand-edited), not generated
         continue
     o = orig[base]
@@ -66,16 +69,68 @@ for base, path, raw, ents in load_layout_dir(OUT):
             problems.append(f'{base}: write {what} not present')
     stats['writes'] += len(report[base]['writes'])
     # 3) re-parse everything
+    sy_anims, ty_anims = set(), set()
     for nm, (s, e) in ents.items():
         if nm.endswith('.bflan'):
-            parse_flan(raw, s); stats['bflan'] += 1
-        elif nm.endswith('.bflyt'):
+            for pane, is_mat, tmag, target, ctype, keys in parse_flan(raw, s):
+                if tmag == 'FLPA' and not is_mat:
+                    if target == 1:
+                        ty_anims.add(pane)
+                    elif target == 7:
+                        sy_anims.add(pane)
+            stats['bflan'] += 1
+    for nm, (s, e) in ents.items():
+        if nm.endswith('.bflyt'):
             lw, lh, root = parse_flyt(raw, s); stats['bflyt'] += 1
+            olw, olh, oroot = parse_flyt(o, s)
+            by_name = {p.name: p for p in root.walk()}
+            oby_name = {p.name: p for p in oroot.walk()}
+            # Verify PART_SCALE_Y panes (unrotated, no ScaleY anim, exact x0.75 scale, and ty x0.75 if non-zero)
+            for pname in build.PART_SCALE_Y.get(base, ()):
+                if pname not in by_name:
+                    problems.append(f'{base}: PART_SCALE_Y pane {pname} missing')
+                    continue
+                p, op = by_name[pname], oby_name[pname]
+                if p.rot != (0.0, 0.0, 0.0):
+                    problems.append(f'{base}: PART_SCALE_Y pane {pname} is rotated {p.rot}')
+                if pname in sy_anims:
+                    problems.append(f'{base}: PART_SCALE_Y pane {pname} has FLPA ScaleY animation')
+                if abs(p.sy - op.sy * build.ROOT_SY) > 1e-4:
+                    problems.append(f'{base}: PART_SCALE_Y pane {pname} sy={p.sy:g}, expected {op.sy * build.ROOT_SY:g}')
+                if pname in build.PART_SCALE_Y_TY.get(base, ()):
+                    if p.parent is not root or ((p.origin >> 6) & 3) != 0 or pname in ty_anims:
+                        problems.append(f'{base}: PART_SCALE_Y_TY pane {pname} unsafe to scale ty')
+                    elif abs(p.ty - op.ty * build.ROOT_SY) > 1e-4:
+                        problems.append(f'{base}: PART_SCALE_Y_TY pane {pname} ty={p.ty:g}, expected {op.ty * build.ROOT_SY:g}')
+                elif abs(p.ty - op.ty) > 1e-4:
+                    problems.append(f'{base}: PART_SCALE_Y pane {pname} unexpected ty change {op.ty:g} -> {p.ty:g}')
+                stats['part-scale-y panes'] += 1
+            # Verify PART_SCALE_CANCEL panes (unrotated prt1, no ScaleY anim, exact x4/3 scale)
+            for pname in build.PART_SCALE_CANCEL.get(base, ()):
+                if pname not in by_name:
+                    problems.append(f'{base}: PART_SCALE_CANCEL pane {pname} missing')
+                    continue
+                p, op = by_name[pname], oby_name[pname]
+                if p.kind != 'prt1' or p.rot != (0.0, 0.0, 0.0):
+                    problems.append(f'{base}: PART_SCALE_CANCEL pane {pname} must be unrotated prt1')
+                if pname in sy_anims:
+                    problems.append(f'{base}: PART_SCALE_CANCEL pane {pname} has FLPA ScaleY animation')
+                if abs(p.sy - op.sy * build.K) > 1e-4:
+                    problems.append(f'{base}: PART_SCALE_CANCEL pane {pname} sy={p.sy:g}, expected {op.sy * build.K:g}')
+                stats['part-scale-cancel panes'] += 1
             if base not in TOP:
                 if (root.sx, root.sy) != (1, 1):
                     problems.append(f'{base}: parts root scale {root.sx},{root.sy}')
+                if base not in build.PART_SCALE_Y and base not in build.PART_SCALE_CANCEL:
+                    problems.append(f'{base}: unexpected parts archive shipped')
                 continue
-            olw, olh, oroot = parse_flyt(o, s)
+            if base in build.ROOT_SKIP:
+                if (root.sx, root.sy) != (1, 1):
+                    problems.append(f'{base}: ROOT_SKIP layout has root scale {root.sx},{root.sy}')
+                for _, _, _, what in report[base]['writes']:
+                    if what.startswith(('shift', 'fill')):
+                        problems.append(f'{base}: ROOT_SKIP layout has forbidden write {what}')
+                continue
             vis_half = lh / 2 / root.sy           # 720 for root.sy 0.75 (CmnOnUIBlurBg: 540)
             nb, ob = bounds(root), bounds(oroot)
             for name, (c, x, y, hw, hh, vis) in nb.items():
@@ -120,6 +175,13 @@ for base, path, raw, ents in load_layout_dir(OUT):
                     if (abs(y) > 1 and not animated) or hh / 2 < vis_half - 1:
                         problems.append(f'{base}: fill {n} does not cover screen: y {y:.1f} half-h {hh/2:.1f}')
                     stats['fill panes'] += 1
+
+for base in sorted(build.ROOT_SKIP):
+    if base in seen_out:
+        problems.append(f'{base}: ROOT_SKIP layout should remain unchanged and not be shipped')
+for base in sorted(set(build.PART_SCALE_Y) | set(build.PART_SCALE_CANCEL)):
+    if base not in seen_out:
+        problems.append(f'{base}: expected PART_SCALE_Y/PART_SCALE_CANCEL archive missing from output')
 
 print(dict(stats))
 print(f'{len(problems)} problem(s)')

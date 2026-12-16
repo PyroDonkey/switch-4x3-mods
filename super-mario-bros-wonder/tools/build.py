@@ -6,25 +6,70 @@ Writes <out_dir>/romfs/Layout (only archives this build changes; unchanged ones 
 and <out_dir>/build_report.json (holds original values, so keep <out_dir> outside the repo).
 """
 import sys, os, struct, re, json, collections, shutil
-sys.path.insert(0, sys.argv[1])
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lyt import *
 from compression import zstd
-
-ORIG, OUT = sys.argv[2], sys.argv[3]
-TOP = set(open(os.path.join(sys.argv[1], 'toplevel.txt')).read().split())
 
 ROOT_SY = 0.75                      # (4/3) / (16/9)
 K = 1 / ROOT_SY                     # 4/3
 THRESH = 380                        # |y| (root-local) from which a pane counts as edge-anchored
 SMALL_H = 400
 
-# won-aar skipped CmnOnUIBlurBg; with the fill pass it gets 0.75 like the rest. Cursor: the game places the menu pointer
-# in screen coordinates, so a 0.75 root pulled it toward the screen's middle onto other elements (user-confirmed fix
-# 2026-10-29); its art keeps the 4:3 shape through PART_SCALE_Y below.
-ROOT_SKIP = {'Cursor'}
-# Parts panes given scale y x0.75 to stand in for a skipped root. LCursor N_RB holds the arrow above N_Pos (rotated 45 deg),
-# so the squash must sit here, unrotated; on P_Arrow it squashed along the diagonal (arrow came out 28x34.5 px).
-PART_SCALE_Y = {'LCursor': {'N_RB'}}
+# won-aar skipped CmnOnUIBlurBg; with the fill pass it gets 0.75 like the rest.
+# Runtime-positioned layouts whose parts receive screen coordinates ([-960..960, -540..540]) on Part::RootPane
+# at runtime must keep TopLevel::RootPane at (1, 1); a 0.75 root scale multiplies Part::RootPane.mTranslate.y by
+# 0.75 and makes the overlay drift vertically at 75% screen pace. Their art keeps 4:3 shape via PART_SCALE_Y below:
+# - Cursor: menu pointer placed in screen coordinates (user-confirmed fix 2026-10-29).
+# - TalkFlower: all 6 UITalkFlower*PartsScreen classes project via 0x0033D3E0 and write Part::RootPane->mTranslate.
+# - CoursePoint01: UITalkWindowSmallPartsScreen (0x01D5E4E4, e.g. Poplin shopkeeper "Welcome!"), UIWorldPointPartsScreen
+#   (0x01D61278), and UIRequestInfoPartsScreen (0x01D54B48) project via 0x00106A00 and write Part::RootPane->mTranslate.
+# - BalloonCountDown: UIBalloonCountDownPartsScreen (0x01D4308C -> 0x0033D3E0) writes Part::RootPane->mTranslate.
+# - PlayerName: UIPlayerNamePartsScreen (0x01D53460 -> 0x00106A00) writes Part::RootPane->mTranslate.
+# - ArenaTimeGrade: UIArenaTimeGradePartsScreen (0x01D403B8 -> 0x0033D3E0) writes Part::RootPane->mTranslate.
+ROOT_SKIP = {
+    'Cursor',
+    'TalkFlower',
+    'CoursePoint01',
+    'BalloonCountDown',
+    'PlayerName',
+    'ArenaTimeGrade',
+}
+# Unrotated, non-SY-animated panes inside parts layouts given scale y x0.75 to stand in for a skipped root.
+# Scaling must live below Part::RootPane (scaling prt1 in the top-level layout still scales Part::RootPane.mTranslate).
+# - LCursor N_RB holds the arrow above N_Pos (rotated 45 deg), so the squash sits here, unrotated (ty=-40 kept as confirmed 2026-10-29).
+# - LTalkFlower* N_All sits above N_Contents (SY-animated) and N_RotateL/R (rotated tails); exclusive to TalkFlower.
+# - LTalkWindowSmall N_All (TY bob only, above SY-animated N_All01/02) and LWorldPoint N_All01 (TY bob only, above
+#   rotated P_ZigZagBG): exclusive to CoursePoint01.
+# - LCoursePointFacility N_All01 (TY bob only) and LRequestInfo N_Cap/P_Cap (ty=65, unanimated): shared with static
+#   callers that keep root 0.75, compensated via PART_SCALE_CANCEL below.
+# - LBalloonCountDown N_Pos, LPlayerName N_All, LArenaTimeGrade W_BGSh/W_BG/N_IconText: exclusive to their top-level.
+PART_SCALE_Y = {
+    'LCursor': {'N_RB'},
+    'LTalkFlower': {'N_All'},
+    'LTalkFlowerWeak': {'N_All'},
+    'LTalkFlowerYell': {'N_All'},
+    'LTalkFlowerGrainy': {'N_All'},
+    'LTalkFlowerMulti': {'N_All'},
+    'LTalkFlowerDemo': {'N_All'},
+    'LTalkWindowSmall': {'N_All'},
+    'LWorldPoint': {'N_All01'},
+    'LCoursePointFacility': {'N_All01'},
+    'LRequestInfo': {'N_Cap', 'P_Cap'},
+    'LBalloonCountDown': {'N_Pos'},
+    'LPlayerName': {'N_All'},
+    'LArenaTimeGrade': {'W_BGSh', 'W_BG', 'N_IconText'},
+}
+# Subset of PART_SCALE_Y whose non-zero static ty must also scale x0.75 so the child's bottom edge stays anchored at y=0
+# and LMiniMap's PART_SCALE_CANCEL restores the exact original capture offset (N_Cap/P_Cap: ty=65, h=130 -> ty=48.75).
+PART_SCALE_Y_TY = {
+    'LRequestInfo': {'N_Cap', 'P_Cap'},
+}
+# Static callers that keep a 0.75 root (directly or via CourseList/TalkWindowMiniMap -> LMiniMap) and embed a part
+# listed in PART_SCALE_Y: multiply the unrotated prt1 pane's sy by K (4/3) so the net Y scale stays 0.75, not 0.75^2.
+PART_SCALE_CANCEL = {
+    'CourseInWindow': {'L_CoursePointFacility'},
+    'LMiniMap': {'L_RequestInfo'},
+}
 FORCE_SHIFT = {
     'GameDisplay': {'N_OverlapArea01', 'A_ItemStock'},
     'RaceTimer': {'N_All'},
@@ -170,23 +215,28 @@ def annotate(root):
     rec(root)
 
 
-def build_archive(base, raw):
+def build_archive(base, raw, top_set):
     buf = bytearray(raw)
     W = Writer(buf)
     ents = sarc_entries(raw)
-    top = base in TOP
+    top = base in top_set
     notes = []
 
-    # FLPA TransY curves by pane name across all bflan in archive
+    # FLPA TransY and ScaleY curves by pane name across all bflan in archive
     ty_keys = collections.defaultdict(list)
+    sy_anims = set()
     for nm, (s, e) in ents.items():
         if nm.endswith('.bflan'):
             for pane, is_mat, tmag, target, ctype, keys in parse_flan(raw, s):
-                if tmag == 'FLPA' and not is_mat and target == 1:
-                    assert ctype == 2, (base, nm, pane, ctype)
-                    ty_keys[pane].append((nm, keys))
+                if tmag == 'FLPA' and not is_mat:
+                    if target == 1:
+                        assert ctype == 2, (base, nm, pane, ctype)
+                        ty_keys[pane].append((nm, keys))
+                    elif target == 7:
+                        sy_anims.add(pane)
 
     layouts = [(nm, se) for nm, se in ents.items() if nm.endswith('.bflyt')]
+    part_scaled, part_cancelled = set(), set()
     for nm, (s, e) in layouts:
         lw, lh, root = parse_flyt(raw, s)
         if base in CAP_USE_LAYOUTS:
@@ -197,16 +247,30 @@ def build_archive(base, raw):
         for p in root.walk():
             if p.name in PART_SCALE_Y.get(base, ()):
                 assert p.rot == (0.0, 0.0, 0.0), (base, p.name)
+                assert p.name not in sy_anims, f'{base}: {p.name} has FLPA ScaleY animation'
                 W.f32(p.off + Pane.SY, p.sy * ROOT_SY, f'part-scale-y {p.name}')
-                notes.append(f'scale {p.name:<24} y x{ROOT_SY:g} (stands in for the skipped root)')
+                if p.name in PART_SCALE_Y_TY.get(base, ()):
+                    assert p.parent is root and parent_vert_origin(p) == 0 and p.name not in ty_keys, (base, p.name)
+                    W.f32(p.off + Pane.TY, p.ty * ROOT_SY, f'part-scale-y-ty {p.name}')
+                    notes.append(f'scale {p.name:<24} y x{ROOT_SY:g}, ty {p.ty:g} -> {p.ty * ROOT_SY:g} (stands in for skipped root)')
+                else:
+                    notes.append(f'scale {p.name:<24} y x{ROOT_SY:g} (stands in for the skipped root)')
+                part_scaled.add(p.name)
+            if p.name in PART_SCALE_CANCEL.get(base, ()):
+                assert p.kind == 'prt1' and p.rot == (0.0, 0.0, 0.0), (base, p.name)
+                assert p.name not in sy_anims, f'{base}: {p.name} has FLPA ScaleY animation'
+                W.f32(p.off + Pane.SY, p.sy * K, f'part-scale-cancel {p.name}')
+                notes.append(f'unscale {p.name:<22} y x{K:.4g} (cancels PART_SCALE_Y under 0.75 root)')
+                part_cancelled.add(p.name)
         if not top:
             continue                      # parts layouts: leave original (root scale 1,1) otherwise
         assert len(layouts) == 1, base
+        if base in ROOT_SKIP:
+            continue                      # runtime-positioned: keep root (1,1), no edge-anchoring or full-screen fills
         H, Wd = lh, lw
         half_vis = H / 2 * K              # 720
         delta_edge = half_vis - H / 2     # 180
-        if base not in ROOT_SKIP:
-            W.f32(root.off + Pane.SY, root.sy * ROOT_SY, 'root.sy')
+        W.f32(root.off + Pane.SY, root.sy * ROOT_SY, 'root.sy')
         annotate(root)
         mats = materials(raw, s)
         handled = set()
@@ -396,29 +460,37 @@ def build_archive(base, raw):
         for n in FORCE_SHIFT.get(base, set()) | set(UNIT_SHIFT.get(base, {})):
             if n not in handled:
                 raise SystemExit(f'{base}: curated pane {n} not handled')
+    for n in PART_SCALE_Y.get(base, ()):
+        if n not in part_scaled:
+            raise SystemExit(f'{base}: PART_SCALE_Y pane {n} not found')
+    for n in PART_SCALE_CANCEL.get(base, ()):
+        if n not in part_cancelled:
+            raise SystemExit(f'{base}: PART_SCALE_CANCEL pane {n} not found')
     return buf, W.log, notes
 
 
 def main():
-    os.makedirs(os.path.join(OUT, 'romfs', 'Layout'), exist_ok=True)
+    tools_dir, orig_dir, out_dir = sys.argv[1], sys.argv[2], sys.argv[3]
+    top_set = set(open(os.path.join(tools_dir, 'toplevel.txt')).read().split())
+    os.makedirs(os.path.join(out_dir, 'romfs', 'Layout'), exist_ok=True)
     report, unchanged = {}, []
-    for base, path, raw, ents in load_layout_dir(ORIG):
-        buf, log, notes = build_archive(base, raw)
+    for base, path, raw, ents in load_layout_dir(orig_dir):
+        buf, log, notes = build_archive(base, raw, top_set)
         assert len(buf) == len(raw)
         if bytes(buf) == raw:           # ship only what the mod overrides; never an original game file
             unchanged.append(base)
             continue
         comp = zstd.compress(bytes(buf), level=19)
         assert zstd.decompress(comp) == bytes(buf)
-        with open(os.path.join(OUT, 'romfs', 'Layout', os.path.basename(path)), 'wb') as f:
+        with open(os.path.join(out_dir, 'romfs', 'Layout', os.path.basename(path)), 'wb') as f:
             f.write(comp)
         report[base] = {'writes': [(o, a, b, w) for o, a, b, w in log], 'notes': notes}
     # layouts edited by hand (not derivable from the originals) are copied over the generated ones
     hand = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'hand-edited')
     for f in os.listdir(hand) if os.path.isdir(hand) else []:
-        shutil.copyfile(os.path.join(hand, f), os.path.join(OUT, 'romfs', 'Layout', f))
+        shutil.copyfile(os.path.join(hand, f), os.path.join(out_dir, 'romfs', 'Layout', f))
         print(f'hand-edited layout kept: {f}')
-    json.dump(report, open(os.path.join(OUT, 'build_report.json'), 'w'), indent=1)
+    json.dump(report, open(os.path.join(out_dir, 'build_report.json'), 'w'), indent=1)
     print(f'{len(report)} archives written, {len(unchanged)} unchanged and left out')
     for base in sorted(report):
         if report[base]['notes']:
@@ -427,4 +499,5 @@ def main():
                 print('   ' + n)
 
 
-main()
+if __name__ == '__main__':
+    main()

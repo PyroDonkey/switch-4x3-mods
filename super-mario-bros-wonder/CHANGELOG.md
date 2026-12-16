@@ -2,6 +2,16 @@
 
 Newest first. Each release's section becomes its GitHub release notes.
 
+## v1.3.1
+
+For game v1.2.1.
+
+### Fixed
+
+- Compatibility with native runners on Android: moved all camera code-patch caves inside the executable's `.text` segment (packed into alignment gaps between functions) instead of post-segment padding, preventing crashes on runners that rebuild the executable from its segments. Behaviour on Switch emulators on Windows and Android is unchanged.
+- Speech bubbles over characters (such as the Poplin shopkeeper's "Welcome!" on the world map and Talking Flowers in courses) now stay in place when the camera moves instead of drifting vertically.
+- World-anchored world-map markers (world labels, shop/facility pins, and unlock notices), world-map player name tags, balloon countdown timers, and KO Arena time-grade tags now track their on-screen anchors without vertical drift.
+
 ## v1.3.0
 
 For game v1.2.1.
