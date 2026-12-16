@@ -11,7 +11,7 @@ Native 4:3 aspect-ratio mods for Nintendo Switch games. "Native" means the game 
 | Super Mario Bros. Wonder | 1.2.1 | <!-- download:smbw -->[Download v1.3.1](https://github.com/PyroDonkey/switch-4x3-mods/releases/download/smbw-v1.3.1/SMBW-4x3-Native-v1.3.1-for-game-1.2.1.zip)<!-- /download:smbw --> | [Install](super-mario-bros-wonder/README.md#install) |
 | The Legend of Zelda: Breath of the Wild | 1.6.0 or 1.9.0 | <!-- download:botw -->[Download v1.1.0 (1.6.0)](https://github.com/PyroDonkey/switch-4x3-mods/releases/download/botw-v1.1.0/BOTW-4x3-Native-v1.1.0-for-game-1.6.0.zip) · [Download v1.1.0 (1.9.0)](https://github.com/PyroDonkey/switch-4x3-mods/releases/download/botw-v1.1.0/BOTW-4x3-Native-v1.1.0-for-game-1.9.0.zip)<!-- /download:botw --> | [Install](the-legend-of-zelda-breath-of-the-wild/README.md#install) |
 
-Tested on Switch emulators: Super Mario Bros. Wonder on Windows and Android (Retroid Pocket Nova; v1.3.1 also on a native runner on Android), Breath of the Wild on Windows (game v1.9.0 also on Android). Each mod only works with the game version listed, so update your game first. To install, follow the install guide linked for your game in the table above; it also covers updating and troubleshooting.
+Tested on Switch emulators and on Peanuts Native: Super Mario Bros. Wonder on Windows and Android (Retroid Pocket Nova), and on Peanuts Native from v1.3.1; Breath of the Wild on Windows, with game v1.9.0 also on Peanuts Native. Each mod only works with the game version listed, so update your game first. To install, follow the install guide linked for your game in the table above; it also covers updating and troubleshooting.
 
 ## How the mods are made
 

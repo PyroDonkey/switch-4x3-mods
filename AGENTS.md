@@ -41,7 +41,7 @@ Games: [`super-mario-bros-wonder/`](super-mario-bros-wonder/) (1.2.1), [`the-leg
 - **Each mod targets exact game builds.** A `.pchtxt` applies only when its `@nsobid` matches; say in the game's README which versions are supported.
 - **Report test status honestly.** Separate "confirmed in game" from "built, not yet played" in READMEs, AGENTS.md and commit messages.
 - Keep each game's `AGENTS.md` current-state section up to date in the same commit as the change; put the narrative in `docs/DEVELOPMENT.md`.
-- **Player-facing text names no emulators** and never links to emulator downloads: say "Switch emulators on Windows and Android". Developer docs (AGENTS.md, DEVELOPMENT.md, the guide) may name the emulator used for testing.
+- **Player-facing text names no emulators** and never links to emulator downloads: say "Switch emulators on Windows and Android". The one named exception is Peanuts Native, the native runner on Android (maintainer decision, 2026-12-16): player text may say a mod was tested on it, still without a download link. Developer docs (AGENTS.md, DEVELOPMENT.md, the guide) may name the emulator used for testing.
 
 ## Checks
 
@@ -50,7 +50,7 @@ Run before committing a mod change and before every release:
 ```
 python scripts/check_repo.py                       # game data / keys / dumps (also the pre-commit hook)
 python scripts/release.py check <prefix> <version> # release rules: changelog, build ID, allowlist, archive count
-# plus the game's own verifiers, listed in its AGENTS.md (SMBW: tools/verify.py, tools/verify_pchtxt.py, tools/build_stage.py --verify, tools/build_effect.py --verify; BotW: tools/verify.py for each version, tools/mkpatch_190.py)
+# plus the game's own verifiers, listed in its AGENTS.md (SMBW: tools/verify.py, tools/verify_pchtxt.py, tools/test_cave_equivalence.py, tools/build_stage.py --verify, tools/build_effect.py --verify; BotW: tools/verify.py for each version, tools/mkpatch_190.py)
 ```
 
 No package manager, build system, linter or type checker: Python scripts run directly. `scripts/` needs only Python 3.8+ (CI uses the runner's 3.12). Game tools may need more (SMBW: Python 3.14 plus `capstone` and `lz4`).
@@ -72,7 +72,7 @@ Never link to `releases/latest`. Bump the version for any change to the mod fold
 
 ## Testing loop
 
-Only the human tester can play (the emulator is bound to a physical controller). Build and verify here, then sync the mod folder into the emulator's load directory with the game closed (layout files are locked while it runs; code patches load only at boot). Use a mirror copy (`robocopy <src> <dst> /MIR`) so archives the build no longer ships are deleted. For the Android handheld, give the tester the `release.py package` zip to install through the Add-ons menu. Ask the tester one clear question per round. Take screenshots of their screen only when they ask for one.
+Only the human tester can play (the emulator is bound to a physical controller). Build and verify here, then sync the mod folder into the emulator's load directory with the game closed (layout files are locked while it runs; code patches load only at boot). Use a mirror copy (`robocopy <src> <dst> /MIR`) so archives the build no longer ships are deleted. For the Android handheld, give the tester the `release.py package` zip to install through the Add-ons menu; if it is on USB with debugging allowed, `adb push` the zip to its `Download` folder. Any build with a code patch is also tested on Peanuts Native (native runner) before release; reading its logs and moving saves are in the guide (Workflow and tools, Testing on a native runner). Ask the tester one clear question per round. Take screenshots of their screen only when they ask for one.
 
 ## Adding a game
 
