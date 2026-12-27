@@ -14,19 +14,19 @@ scripts/check_repo.py          Blocks game data, keys and decompiler dumps (pre-
 .githooks/pre-commit           Runs check_repo.py on staged files (enable: git config core.hooksPath .githooks)
 .claude/settings.json          Claude Code only: hooks that enable the git hook and deny commands that bypass it
 .github/workflows/validate.yml Reports check_repo.py failures after a push (a tripwire, not protection)
-.github/release-games.json     One entry per game: tag prefix, folders, game version, build ID, layout count (`variants`: one zip per game version)
+.github/release-games.json     One entry per game: tag prefix, folders, game version, build ID, layout count (`variants`: one zip per game version or edition)
 .github/workflows/release.yml  Publishes a GitHub release when a <prefix>-v<version> tag is pushed
 <game-folder>/                 One per game, kebab-case English title (e.g. super-mario-bros-wonder)
   README.md                    Player-facing: Download link, the install guide (## Install), what it changes, known limits
   CHANGELOG.md                 "## v<version>" sections; each becomes that release's notes
   AGENTS.md (+ CLAUDE.md)      Agent-facing: current state (source of truth), build/verify commands, addresses, gotchas
   mod/<Mod Name>/              The installable mod folder exactly as players get it (exefs/, romfs/, README.txt)
-  mod-<game version>/<Mod Name>/  Same, for a further game version whose archives differ (BotW: mod-1.9.0/)
+  mod-<game version>/<Mod Name>/  Same, for a further game version whose archives differ (BotW: mod-1.9.0/) or a second edition (Pokémon: mod-shield/)
   tools/                       Scripts that generate and check the mod
   docs/DEVELOPMENT.md          Dated log of how the mod got here
 ```
 
-Games: [`super-mario-bros-wonder/`](super-mario-bros-wonder/) (1.2.1), [`the-legend-of-zelda-breath-of-the-wild/`](the-legend-of-zelda-breath-of-the-wild/) (1.6.0 and 1.9.0).
+Games: [`super-mario-bros-wonder/`](super-mario-bros-wonder/) (1.2.1), [`the-legend-of-zelda-breath-of-the-wild/`](the-legend-of-zelda-breath-of-the-wild/) (1.6.0 and 1.9.0), [`pokemon-sword/`](pokemon-sword/) (Pokémon Sword and Pokémon Shield, 1.3.2).
 
 ## Rules
 
@@ -50,7 +50,7 @@ Run before committing a mod change and before every release:
 ```
 python scripts/check_repo.py                       # game data / keys / dumps (also the pre-commit hook)
 python scripts/release.py check <prefix> <version> # release rules: changelog, build ID, allowlist, archive count
-# plus the game's own verifiers, listed in its AGENTS.md (SMBW: tools/verify.py, tools/verify_pchtxt.py, tools/test_cave_equivalence.py, tools/build_stage.py --verify, tools/build_effect.py --verify; BotW: tools/verify.py for each version, tools/mkpatch_190.py)
+# plus the game's own verifiers, listed in its AGENTS.md (SMBW: tools/verify.py, tools/verify_pchtxt.py, tools/test_cave_equivalence.py, tools/build_stage.py --verify, tools/build_effect.py --verify; BotW: tools/verify.py for each version, tools/mkpatch_190.py; Pokémon: tools/verify.py, tools/verify_pchtxt.py and tools/test_cave_equivalence.py for Sword and for --game shield)
 ```
 
 No package manager, build system, linter or type checker: Python scripts run directly. `scripts/` needs only Python 3.8+ (CI uses the runner's 3.12). Game tools may need more (SMBW: Python 3.14 plus `capstone` and `lz4`).
@@ -79,7 +79,7 @@ Only the human tester can play (the emulator is bound to a physical controller).
 1. Create `<game-folder>/` with the layout above; copy the README (with its `<!-- download:<prefix> -->` marker and its `## Install` guide), the short `README.txt` that links to it, CHANGELOG and AGENTS.md structure from Super Mario Bros. Wonder. Use a generic mod folder name (players see it in the emulator's add-on list; renaming after a release leaves them with two copies).
 2. Set up its workspace outside the repo and extract the originals for the exact game version (never a third party's cached copies); list both in its AGENTS.md "Local inputs". See the checklist in `docs/game-files-policy.md`.
 3. Follow the guide's Workflow and tools section: build ID, 3D patch, camera, layouts, verification. The build must write only changed archives and the verifier must fail on unchanged output.
-4. Register it in `.github/release-games.json` under a short tag prefix (e.g. `botw`), with each game version's `segments` (`.text`, `.rodata`, `.data` start/end from the NSO header) so `release.py check` can reject patch bytes outside them. The workflow needs no change.
+4. Register it in `.github/release-games.json` under a short tag prefix (e.g. `botw`), with each game version's `segments` (`.text`, `.rodata`, `.data` start/end from the NSO header) so `release.py check` can reject patch bytes outside them. The workflow needs no change. Two editions of one game share an entry: give each variant its own `label`, `name`, `title_id` and `zip_stem` (as `pkmnsw`).
 5. Generalise shared tools only when a second game actually needs them; until then each game keeps its own `tools/`.
 6. Add a row with its own download marker to the table in the root `README.md`, and add it to the list above.
 

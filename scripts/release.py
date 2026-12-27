@@ -46,7 +46,7 @@ def game_cfg(game):
 
 def game_variants(g):
     if 'variants' in g:
-        return g['variants']
+        return g['variants']    # one per game version, or per edition (own label, name, title_id, zip_stem)
     v = {'game_version': g['game_version'], 'build_id': g['build_id'], 'mod_root': f"mod/{g['mod_folder']}"}
     for k in ('segments', 'outside_segments_known'):
         if k in g:
@@ -92,20 +92,27 @@ def outside_segments(text, segments):
             if not any(s <= a and a + size <= e for s, e in segs)]
 
 
-def variant_zip(game, version, gv):
+def variant_zip(game, version, v):
     g = game_cfg(game)
     tag = f'{game}-v{version}'
-    zip_name = f"{g['zip_stem']}-v{version}-for-game-{gv}.zip"
+    zip_name = f"{v.get('zip_stem') or g['zip_stem']}-v{version}-for-game-{v['game_version']}.zip"
     url = f'https://github.com/{REPO}/releases/download/{tag}/{zip_name}'
     return zip_name, url
+
+
+def game_versions(vs):
+    """The variants' game versions without repeats (two editions can share one)."""
+    return list(dict.fromkeys(v['game_version'] for v in vs))
 
 
 def names(game, version):
     g = game_cfg(game)
     tag = f'{game}-v{version}'
     vs = game_variants(g)
-    zips = [variant_zip(game, version, v['game_version']) for v in vs]
-    ver_label = ' / '.join(f"v{v['game_version']}" for v in vs)
+    zips = [variant_zip(game, version, v) for v in vs]
+    if len({z for z, _ in zips}) != len(zips):
+        raise ReleaseError(f"{game}: two variants share a zip name; give each its own zip_stem in release-games.json")
+    ver_label = ' / '.join(f'v{gv}' for gv in game_versions(vs))
     title = f"{g['name']} 4:3 v{version} (for game {ver_label})"
     return tag, [z for z, _ in zips], [u for _, u in zips], title
 
@@ -190,6 +197,8 @@ def check(game, version):
             problems.append(f'{mroot}: README.txt missing')
         elif gv not in readme or guide not in readme:
             problems.append(f"{mroot}/README.txt must name game version {gv} and link the install guide {guide}")
+        elif v.get('label', '') not in readme.split('How to install')[0]:
+            problems.append(f"{mroot}/README.txt must name the edition '{v['label']}' in its heading")
     game_readme = git('show', f"HEAD:{g['folder']}/README.md", check=False).decode('utf-8')
     if not re.search(r'^## Install\s*$', game_readme, re.M):
         problems.append(f"{g['folder']}/README.md has no '## Install' section (the only install guide; links point to #install)")
@@ -209,10 +218,12 @@ def render_notes(game, version):
         dl = f"Download **[{zip_names[0]}]({urls[0]})** from the Assets list below. {not_source}"
         req = f"Requires **{g['name']} v{vs[0]['game_version']}**."
     else:
-        dl = f'Download the zip for your game version from the Assets list below. {not_source}\n\n' + '\n'.join(
-            f"- **v{v['game_version']}**: **[{z}]({u})**" for v, z, u in zip(vs, zip_names, urls)
+        what = 'game' if 'label' in vs[0] else 'game version'
+        dl = f'Download the zip for your {what} from the Assets list below. {not_source}\n\n' + '\n'.join(
+            f"- **{(v['name'] + ' ') if 'name' in v else ''}v{v['game_version']}**: **[{z}]({u})**"
+            for v, z, u in zip(vs, zip_names, urls)
         )
-        req = f"Requires **{g['name']} {' or '.join('v' + v['game_version'] for v in vs)}**."
+        req = f"Requires **{g['name']} {' or '.join('v' + gv for gv in game_versions(vs))}**."
     return f"""## Download
 
 {dl}
@@ -267,9 +278,9 @@ def update_links(game, version):
         root_txt = f'[Download v{version}]({urls[0]})'
         game_txt = f"**[Download v{version} (for game v{vs[0]['game_version']})]({urls[0]})** · [All releases]({releases})"
     else:
-        root_txt = ' · '.join(f"[Download v{version} ({v['game_version']})]({u})" for v, u in zip(vs, urls))
+        root_txt = ' · '.join(f"[Download v{version} ({v.get('label', v['game_version'])})]({u})" for v, u in zip(vs, urls))
         game_txt = ' · '.join(
-            f"**[Download v{version} (for game v{v['game_version']})]({u})**" for v, u in zip(vs, urls)
+            f"**[Download v{version} (for {v.get('name', 'game')} v{v['game_version']})]({u})**" for v, u in zip(vs, urls)
         ) + f" · [All releases]({releases})"
     content = {
         'README.md': root_txt,
@@ -289,7 +300,7 @@ def update_links(game, version):
             for i, line in enumerate(lines):
                 if f'<!-- download:{game} -->' in line and line.lstrip().startswith('|'):
                     cells = line.split('|')
-                    cells[2] = f" {' or '.join(v['game_version'] for v in vs)} "
+                    cells[2] = f" {' or '.join(game_versions(vs))} "
                     lines[i] = '|'.join(cells)
             new = '\n'.join(lines)
         with open(path, 'w', encoding='utf-8', newline='\n') as f:

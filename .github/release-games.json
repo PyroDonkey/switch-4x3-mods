@@ -45,6 +45,42 @@
           ]
         }
       ]
+    },
+    "pkmnsw": {
+      "folder": "pokemon-sword",
+      "name": "Pokémon Sword and Shield",
+      "mod_folder": "Native 4x3 Aspect Ratio",
+      "layout_count": 758,
+      "variants": [
+        {
+          "label": "Sword",
+          "name": "Pokémon Sword",
+          "title_id": "0100ABF008968000",
+          "zip_stem": "PKMNSW-4x3-Native",
+          "game_version": "1.3.2",
+          "build_id": "A3B75BCD3311385AEED67FBEEB79CBB7BF02F471",
+          "mod_root": "mod/Native 4x3 Aspect Ratio",
+          "segments": [
+            ["0x00000000", "0x01900F30"],
+            ["0x01901000", "0x024DA168"],
+            ["0x024DB000", "0x02635F38"]
+          ]
+        },
+        {
+          "label": "Shield",
+          "name": "Pokémon Shield",
+          "title_id": "01008DB008C2C000",
+          "zip_stem": "PKMNSH-4x3-Native",
+          "game_version": "1.3.2",
+          "build_id": "A16802625E7826BF83B6F9708E475B912A9AB7DF",
+          "mod_root": "mod-shield/Native 4x3 Aspect Ratio",
+          "segments": [
+            ["0x00000000", "0x01900FC0"],
+            ["0x01901000", "0x024DA168"],
+            ["0x024DB000", "0x02635F38"]
+          ]
+        }
+      ]
     }
   }
 }

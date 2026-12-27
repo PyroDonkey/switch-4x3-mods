@@ -10,8 +10,9 @@ Native 4:3 aspect-ratio mods for Nintendo Switch games. "Native" means the game 
 | --- | --- | --- | --- |
 | Super Mario Bros. Wonder | 1.2.1 | <!-- download:smbw -->[Download v1.3.1](https://github.com/PyroDonkey/switch-4x3-mods/releases/download/smbw-v1.3.1/SMBW-4x3-Native-v1.3.1-for-game-1.2.1.zip)<!-- /download:smbw --> | [Install](super-mario-bros-wonder/README.md#install) |
 | The Legend of Zelda: Breath of the Wild | 1.6.0 or 1.9.0 | <!-- download:botw -->[Download v1.1.0 (1.6.0)](https://github.com/PyroDonkey/switch-4x3-mods/releases/download/botw-v1.1.0/BOTW-4x3-Native-v1.1.0-for-game-1.6.0.zip) · [Download v1.1.0 (1.9.0)](https://github.com/PyroDonkey/switch-4x3-mods/releases/download/botw-v1.1.0/BOTW-4x3-Native-v1.1.0-for-game-1.9.0.zip)<!-- /download:botw --> | [Install](the-legend-of-zelda-breath-of-the-wild/README.md#install) |
+| Pokémon Sword and Pokémon Shield (early version) | 1.3.2 | <!-- download:pkmnsw -->*Coming soon*<!-- /download:pkmnsw --> | [Install](pokemon-sword/README.md#install) |
 
-Tested on Switch emulators and on native runners: Super Mario Bros. Wonder on Windows and Android (Retroid Pocket Nova), and on native runners on Android from v1.3.1; Breath of the Wild on Windows, with game v1.9.0 also on native runners on Android. Each mod only works with the game version listed, so update your game first. To install, follow the install guide linked for your game in the table above; it also covers updating and troubleshooting.
+Tested on Switch emulators and on native runners: Super Mario Bros. Wonder on Windows and Android (Retroid Pocket Nova), and on native runners on Android from v1.3.1; Breath of the Wild on Windows, with game v1.9.0 also on native runners on Android; Pokémon Sword on Windows and on native runners on Android, and Pokémon Shield on Windows, both only in the opening of the game so far. Each mod only works with the game version listed, so update your game first. To install, follow the install guide linked for your game in the table above; it also covers updating and troubleshooting.
 
 ## How the mods are made
 
@@ -27,4 +28,4 @@ This repo contains only modified files and the tools that produce them. It conta
 
 ## License
 
-The tools, documentation and code patches written for this repo are under the [MIT License](LICENSE). Game assets are not: the modified layout, level and cutscene files are derived from Nintendo's game data and remain Nintendo's property. Nintendo Switch, Super Mario Bros. Wonder and The Legend of Zelda: Breath of the Wild are trademarks of Nintendo; this project is not affiliated with or endorsed by Nintendo.
+The tools, documentation and code patches written for this repo are under the [MIT License](LICENSE). Game assets are not: the modified layout, level and cutscene files are derived from Nintendo's game data and remain Nintendo's property. Nintendo Switch, Super Mario Bros. Wonder and The Legend of Zelda: Breath of the Wild are trademarks of Nintendo; Pokémon, Pokémon Sword and Pokémon Shield are trademarks of Nintendo, Creatures Inc. and GAME FREAK inc.; this project is not affiliated with or endorsed by Nintendo.

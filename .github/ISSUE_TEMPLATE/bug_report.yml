@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Before filing, check the game's [Install and Troubleshooting](https://github.com/PyroDonkey/switch-4x3-mods/blob/main/super-mario-bros-wonder/README.md#install) guide.
+        Before filing, check your game's Install and Troubleshooting guide, linked in the [table of mods](https://github.com/PyroDonkey/switch-4x3-mods#mods).
 
         A screenshot helps a lot; one with the mod on and one with it off is even better.
 
@@ -35,6 +35,9 @@ body:
       label: Game
       options:
         - Super Mario Bros. Wonder
+        - "The Legend of Zelda: Breath of the Wild"
+        - Pokémon Sword
+        - Pokémon Shield
     validations:
       required: true
 
