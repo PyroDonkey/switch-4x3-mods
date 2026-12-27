@@ -4,7 +4,7 @@
 
 Plays Pokémon Sword and Pokémon Shield natively at 4:3 instead of stretching or letterboxing them. **This is an early version:** it has only been played in the opening of each game. Later screens are built and checked offline but not yet play-tested, so some may look wrong; please report any that do.
 
-<!-- download:pkmnsw -->*Coming soon*<!-- /download:pkmnsw -->
+<!-- download:pkmnsw -->**[Download v0.1.0 (for Pokémon Sword v1.3.2)](https://github.com/PyroDonkey/switch-4x3-mods/releases/download/pkmnsw-v0.1.0/PKMNSW-4x3-Native-v0.1.0-for-game-1.3.2.zip)** · **[Download v0.1.0 (for Pokémon Shield v1.3.2)](https://github.com/PyroDonkey/switch-4x3-mods/releases/download/pkmnsw-v0.1.0/PKMNSH-4x3-Native-v0.1.0-for-game-1.3.2.zip)** · [All releases](https://github.com/PyroDonkey/switch-4x3-mods/releases)<!-- /download:pkmnsw -->
 
 Requires **game version 1.3.2**. Targets Switch emulators on Windows and Android, and native runners on Android. Other versions of the games are not supported. **Sword and Shield each have their own zip:** with the other game's zip the UI changes but the 3D stays squashed.
 
